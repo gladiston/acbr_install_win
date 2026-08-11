@@ -16,5 +16,4 @@ Eles ajudam a:
 - compilar pacotes de runtime;
 - instalar pacotes de design-time na IDE;
 - recompilar o Lazarus para atualizar a paleta de componentes;
-- escolher o widgetset da recompilação quando aplicável (`gtk`, `qt5` ou `qt6`);
 - evitar a execução com a IDE Lazarus aberta, reduzindo risco de conflito durante a recompilação.
