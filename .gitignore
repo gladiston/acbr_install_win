@@ -1,0 +1,8 @@
+# Ignore temporary / local artifacts
+*.log
+_stdin.txt
+_stdout.txt
+_stderr.txt
+syntax-check.vbs
+_*.vbs
+*.remote.md
