@@ -5,7 +5,7 @@ Este repositório reúne scripts para preparar uma instalação do Lazarus no Wi
 Esse projeto foi portado para Windows a partir do repositório:
 [https://github.com/gladiston/acbr_install_linux.git](https://github.com/gladiston/acbr_install_linux.git)
 
-O script principal é o `install.vbs` (ou `install.bat`), que abre um menu para instalar os pacotes básicos do Lazarus e bibliotecas auxiliares como Zeos, FortesReport-CE, fpStax, PowerPDF, Synapse e ACBr.
+O script principal é o `install.vbs` (ou `install.bat`), que abre um menu para instalar os pacotes básicos do Lazarus e bibliotecas auxiliares como Zeos, FortesReport-CE, fpStax, PowerPDF e ACBr (Synapse vem embutido no ACBr).
 
 ## Objetivo
 
@@ -25,12 +25,12 @@ Eles ajudam a:
 | Script | Função |
 |--------|--------|
 | `lpkinstall-builtin.vbs` | Pacotes nativos (LazReport, FPReport, OPM, docking opcional) |
-| `lpkinstall-zeos.vbs` | ZeosLib (git) |
-| `lpkinstall-frce.vbs` | FortesReport-CE (git) |
-| `lpkinstall-stax.vbs` | fpStax (git) |
-| `lpkinstall-powerpdf.vbs` | PowerPDF (svn / Lazarus CCR) |
-| `lpkinstall-synapse.vbs` | Synapse runtime (git) |
-| `lpkinstall-acbr.vbs` | ACBr (svn) + grupos comércio/financeiro/fiscal/relatórios |
+| `lpkinstall-zeos.vbs` | ZeosLib (Git) |
+| `lpkinstall-frce.vbs` | FortesReport-CE (Git) |
+| `lpkinstall-stax.vbs` | fpStax (OPM `FpStax.zip`) |
+| `lpkinstall-powerpdf.vbs` | PowerPDF (OPM `PowerPDF.zip`) |
+| `lpkinstall-curadoria.vbs` | Curadoria do editor (14 pacotes OPM) |
+| `lpkinstall-acbr.vbs` | ACBr (SVN; fallback Git mirror; inclui Synapse `synalist`) |
 
 Funções compartilhadas ficam em `lpkinstall-common.vbs`.
 
@@ -39,16 +39,21 @@ Funções compartilhadas ficam em `lpkinstall-common.vbs`.
 - Windows com `cscript` (incluido no sistema).
 - Lazarus/FPC ja instalados (`lazbuild.exe` na pasta do Lazarus).
 - IDE Lazarus **fechada** antes de executar.
-- [Git for Windows](https://git-scm.com/download/win) no PATH (Zeos, Fortes, Stax, Synapse, ACBr).
-- [Slik Subversion](https://sliksvn.com/download/) 1.14.x no PATH (opcional; so usado como fallback). Se ausente, o script tenta `winget install --id Slik.Subversion`.
+- [Git for Windows](https://git-scm.com/download/win) no PATH (Zeos, FortesReport-CE, mirror do ACBr).
+- Rede para baixar pacotes de `https://packages.lazarus-ide.org/` (PowerPDF, Stax, curadoria).
+- [Slik Subversion](https://sliksvn.com/download/) 1.14.x no PATH (ACBr). Se ausente, o script instala via `winget install "Slik Subversion"` e **desinstala ao final**.
 
 ## Fontes de download
 
 | Pacote | Fonte principal | Fallback |
 |--------|-----------------|----------|
-| ACBr | Git `https://github.com/MirrorProjetoACBr/ACBr.git` | SVN SourceForge (SlikSVN) |
-| PowerPDF | Tarball SourceForge (`powerpdf_0.9.17_...tar.gz`) | SVN Lazarus CCR |
-| Demais | GitHub (git clone/pull) | — |
+| ACBr | SVN SourceForge (`trunk2`) | Git `https://github.com/MirrorProjetoACBr/ACBr.git` |
+| FortesReport-CE (FRCE) | Git `https://github.com/fortesinformatica/fortesreport-ce.git` | — |
+| Zeos | Git `https://github.com/marsupilami79/zeoslib.git` | — |
+| Synapse | Embutido no ACBr (`synalist`) | — |
+| PowerPDF | OPM `PowerPDF.zip` | — |
+| Stax | OPM `FpStax.zip` | — |
+| Curadoria do editor | OPM (14 pacotes) | — |
 
 ## Detecção do Lazarus
 
@@ -90,17 +95,17 @@ cscript //nologo install.vbs
 
 Menu:
 
-1. Pacotes básicos
+1. Pacotes basicos
 2. Zeos
 3. Fortes CE
 4. Stax
 5. PowerPDF
-6. Synapse
-7. ACBr
+6. ACBr (inclui Synapse embutido)
+7. Curadoria do editor (OPM)
 8. Instalar tudo (nessa ordem)
 X. Sair
 
-A instalação completa segue a ordem de dependências antes do ACBr.
+A instalacao completa inclui a curadoria e segue a ordem de dependencias antes do ACBr.
 
 ## Diferenças em relação ao Linux
 

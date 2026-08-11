@@ -6,7 +6,7 @@ Option Explicit
 Dim gFSO, gShell, gScriptDir
 Dim gLazarusDir, gLazBuild, gLazBin, gLazarusComponents
 Dim gPcpArg, gPcpDir, gWidgetsetArg
-Dim gLogFile, gAutoMode, gSvnExe, gGitExe
+Dim gLogFile, gAutoMode, gSvnExe, gGitExe, gSvnInstalledByUs
 
 Sub InitCommon()
   Set gFSO = CreateObject("Scripting.FileSystemObject")
@@ -23,6 +23,7 @@ Sub InitCommon()
   gAutoMode = False
   gSvnExe = "svn"
   gGitExe = "git"
+  gSvnInstalledByUs = False
   DetectAutoMode
 End Sub
 
@@ -69,13 +70,26 @@ Sub InitLog(baseName)
   f.Close
 End Sub
 
+Sub ExitScript(code)
+  Log ""
+  Log "Fechando em 5 segundos..."
+  WScript.Sleep 5000
+  WScript.Quit code
+End Sub
+
+Sub FinishOk()
+  CleanupTempSvn
+  ExitScript 0
+End Sub
+
 Sub Fail(msg)
   If Left(LCase(Trim(msg)), 5) = "erro:" Then
     Log msg
   Else
     Log "Erro: " & msg
   End If
-  WScript.Quit 1
+  CleanupTempSvn
+  ExitScript 1
 End Sub
 
 Function TrimSlash(path)
@@ -399,11 +413,13 @@ End Sub
 
 Function FindSlikSvn()
   Dim candidates, i
+  ' Prefere o SlikSVN tipico (ex.: C:\svn\bin\svn.exe = 1.14.5-SlikSvn)
   candidates = Array( _
     "C:\svn\bin\svn.exe", _
     "C:\Program Files\SlikSvn\bin\svn.exe", _
     "C:\Program Files (x86)\SlikSvn\bin\svn.exe", _
-    PathJoin(gShell.ExpandEnvironmentStrings("%ProgramFiles%"), "SlikSvn\bin\svn.exe") _
+    PathJoin(gShell.ExpandEnvironmentStrings("%ProgramFiles%"), "SlikSvn\bin\svn.exe"), _
+    PathJoin(gShell.ExpandEnvironmentStrings("%ProgramFiles(x86)%"), "SlikSvn\bin\svn.exe") _
   )
   For i = 0 To UBound(candidates)
     If FileExists(candidates(i)) Then
@@ -418,6 +434,21 @@ Function FindSlikSvn()
   FindSlikSvn = ""
 End Function
 
+Sub LogSvnVersion()
+  Dim rc, verFile, line, ts
+  If gSvnExe = "" Then Exit Sub
+  ts = Replace(Replace(Replace(CStr(Timer), ".", ""), ",", ""), " ", "")
+  verFile = PathJoin(gShell.ExpandEnvironmentStrings("%TEMP%"), "acbr_svn_ver_" & ts & ".txt")
+  rc = RunCmdHidden(Quote(gSvnExe) & " --version --quiet > " & Quote(verFile) & " 2>&1")
+  If FileExists(verFile) Then
+    On Error Resume Next
+    line = Trim(gFSO.OpenTextFile(verFile, 1).ReadLine)
+    gFSO.DeleteFile verFile, True
+    On Error GoTo 0
+    If line <> "" Then Log "SVN versao: " & line
+  End If
+End Sub
+
 Sub EnsureSvn()
   Dim found, rc
   found = FindSlikSvn()
@@ -428,10 +459,11 @@ Sub EnsureSvn()
     Else
       Log "SVN: " & gSvnExe
     End If
+    LogSvnVersion
     Exit Sub
   End If
 
-  Log "SVN nao encontrado. Tentando instalar Slik Subversion via winget..."
+  Log "SVN nao encontrado. Instalando Slik Subversion via winget (temporario)..."
   If CommandExists("winget.exe") Or CommandExists("winget") Then
     rc = RunCmd("winget install --id Slik.Subversion -e --accept-package-agreements --accept-source-agreements")
     If rc <> 0 Then
@@ -445,7 +477,9 @@ Sub EnsureSvn()
     End If
     If found <> "" Then
       gSvnExe = found
-      Log "SVN instalado: " & gSvnExe
+      gSvnInstalledByUs = True
+      Log "SVN instalado via winget (sera desinstalado ao final): " & gSvnExe
+      LogSvnVersion
       Exit Sub
     End If
   Else
@@ -453,10 +487,30 @@ Sub EnsureSvn()
   End If
 
   Fail "Nao encontrei o executavel 'svn' (SlikSVN 1.14.x recomendado)." & vbCrLf & _
-       "Instale com: winget install --id Slik.Subversion -e"
+       "Instale com: winget install --id Slik.Subversion -e" & vbCrLf & _
+       "ou: winget install ""Slik Subversion"""
+End Sub
+
+Sub CleanupTempSvn()
+  Dim rc
+  If Not gSvnInstalledByUs Then Exit Sub
+  gSvnInstalledByUs = False
+  Log "Desinstalando Slik Subversion instalado temporariamente via winget..."
+  If CommandExists("winget.exe") Or CommandExists("winget") Then
+    rc = RunCmd("winget uninstall --id Slik.Subversion -e --disable-interactivity")
+    If rc <> 0 Then
+      rc = RunCmd("winget uninstall ""Slik Subversion"" --disable-interactivity")
+    End If
+    If rc = 0 Then
+      Log "Slik Subversion desinstalado."
+    Else
+      Log "Aviso: falha ao desinstalar Slik Subversion (winget rc=" & rc & "). Remova manualmente se desejar."
+    End If
+  End If
 End Sub
 
 Function SvnCmd(extraArgs)
+  ' Usa o svn do sistema (SlikSVN). Flags padrao para CI/script sem prompt.
   SvnCmd = Quote(gSvnExe) & " --non-interactive --trust-server-cert-failures=unknown-ca,cn-mismatch,expired,not-yet-valid,other " & extraArgs
 End Function
 
@@ -713,6 +767,132 @@ Function ExtractTarGz(archivePath, destDir)
   End If
   ExtractTarGz = False
 End Function
+
+Function ExtractZip(archivePath, destDir)
+  Dim rc, ps
+  If Not FolderExists(destDir) Then gFSO.CreateFolder destDir
+  If CommandExists("tar.exe") Or CommandExists("tar") Then
+    rc = RunCmd("tar.exe -xf " & Quote(archivePath) & " -C " & Quote(destDir))
+    If rc = 0 Then
+      ExtractZip = True
+      Exit Function
+    End If
+  End If
+  ps = "powershell.exe -NoProfile -Command ""Expand-Archive -LiteralPath '" & Replace(archivePath, "'", "''") & "' -DestinationPath '" & Replace(destDir, "'", "''") & "' -Force"""
+  rc = RunCmd(ps)
+  ExtractZip = (rc = 0)
+End Function
+
+Const OPM_BASE_URL = "https://packages.lazarus-ide.org/"
+
+Function OpmMarkerPath(destDir)
+  OpmMarkerPath = PathJoin(destDir, ".acbr_opm_source")
+End Function
+
+Function OpmPackageReady(destDir, zipFileName, relativeLpk)
+  Dim marker, lpk
+  OpmPackageReady = False
+  marker = OpmMarkerPath(destDir)
+  lpk = PathJoin(destDir, Replace(relativeLpk, "/", "\"))
+  If Not FileExists(marker) Or Not FileExists(lpk) Then Exit Function
+  If InStr(1, gFSO.OpenTextFile(marker, 1).ReadAll, zipFileName, 1) = 0 Then Exit Function
+  OpmPackageReady = True
+End Function
+
+Function FindFileRecursive(rootDir, fileName)
+  Dim folder, f, subf, hit
+  FindFileRecursive = ""
+  If Not FolderExists(rootDir) Then Exit Function
+  Set folder = gFSO.GetFolder(rootDir)
+  For Each f In folder.Files
+    If LCase(f.Name) = LCase(fileName) Then
+      FindFileRecursive = f.Path
+      Exit Function
+    End If
+  Next
+  For Each subf In folder.SubFolders
+    hit = FindFileRecursive(subf.Path, fileName)
+    If hit <> "" Then
+      FindFileRecursive = hit
+      Exit Function
+    End If
+  Next
+End Function
+
+Function PackageRootFromFoundLpk(foundLpkAbs, relativeLpk)
+  Dim rel, parts, i, p
+  rel = Replace(relativeLpk, "/", "\")
+  parts = Split(rel, "\")
+  p = foundLpkAbs
+  For i = 0 To UBound(parts)
+    p = gFSO.GetParentFolderName(p)
+  Next
+  PackageRootFromFoundLpk = p
+End Function
+
+' Baixa zip do OPM (packages.lazarus-ide.org) e instala em destDir.
+' relativeLpk: caminho do .lpk relativo a raiz do pacote (ex.: "Packages\frce.lpk").
+Function EnsureOpmZip(zipFileName, destDir, relativeLpk)
+  Dim url, tmpRoot, archive, extractDir, foundLpk, pkgRoot, marker, out, leaf
+  EnsureOpmZip = False
+  relativeLpk = Replace(relativeLpk, "/", "\")
+  If OpmPackageReady(destDir, zipFileName, relativeLpk) Then
+    Log "OPM ja presente (" & zipFileName & "): " & destDir
+    EnsureOpmZip = True
+    Exit Function
+  End If
+
+  url = OPM_BASE_URL & zipFileName
+  tmpRoot = PathJoin(gShell.ExpandEnvironmentStrings("%TEMP%"), "acbr_opm_" & Replace(gFSO.GetTempName, ".tmp", ""))
+  If Not FolderExists(tmpRoot) Then gFSO.CreateFolder tmpRoot
+  archive = PathJoin(tmpRoot, zipFileName)
+  extractDir = PathJoin(tmpRoot, "extract")
+  If Not FolderExists(extractDir) Then gFSO.CreateFolder extractDir
+
+  If Not DownloadFile(url, archive) Then
+    Log "Aviso: download OPM falhou: " & url
+    Exit Function
+  End If
+  If Not ExtractZip(archive, extractDir) Then
+    Log "Aviso: extracao OPM falhou: " & archive
+    Exit Function
+  End If
+
+  leaf = relativeLpk
+  If InStr(leaf, "\") > 0 Then leaf = Mid(leaf, InStrRev(leaf, "\") + 1)
+  foundLpk = FindFileRecursive(extractDir, leaf)
+  If foundLpk = "" Then
+    Log "Aviso: " & leaf & " nao encontrado em " & zipFileName
+    Exit Function
+  End If
+  pkgRoot = PackageRootFromFoundLpk(foundLpk, relativeLpk)
+  If pkgRoot = "" Or Not FolderExists(pkgRoot) Then
+    Log "Aviso: raiz do pacote OPM invalida para " & zipFileName
+    Exit Function
+  End If
+
+  If FolderExists(destDir) Then
+    Log "Substituindo pasta existente por OPM " & zipFileName & "..."
+    On Error Resume Next
+    gFSO.DeleteFolder destDir, True
+    On Error GoTo 0
+  End If
+  gFSO.MoveFolder pkgRoot, destDir
+
+  marker = OpmMarkerPath(destDir)
+  Set out = gFSO.OpenTextFile(marker, 2, True)
+  out.WriteLine url
+  out.WriteLine "instalado em " & Now
+  out.Close
+
+  If FileExists(PathJoin(destDir, relativeLpk)) Then
+    Log "OPM instalado: " & url & " -> " & destDir
+    EnsureOpmZip = True
+  Else
+    Log "Aviso: apos extrair OPM, nao achei " & PathJoin(destDir, relativeLpk)
+  End If
+End Function
+
 Sub RequireCscript()
   Dim exe, sh, args, i, cmd
   exe = LCase(WScript.FullName)

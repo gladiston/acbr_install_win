@@ -26,7 +26,7 @@ InitLog "lpkinstall-acbr.vbs"
 
 Const ACBR_SVN_URL = "https://svn.code.sf.net/p/acbr/code/trunk2"
 Const ACBR_SVN_URL_ALT = "svn://svn.code.sf.net/p/acbr/code/trunk2"
-' Mirror Git recomendado (mais estavel que SVN do SourceForge neste ambiente)
+' Mirror Git se o SVN falhar
 Const ACBR_GIT_URL = "https://github.com/MirrorProjetoACBr/ACBr.git"
 
 Dim vacbrPath
@@ -35,6 +35,8 @@ Dim runtimePackages, lpkFiles, lpkComercio, lpkFinanceiro, lpkFiscal, lpkUltimos
 Dim packagesDeps
 Dim arquivoStaticpackages, arquivoPackagefiles
 Dim rc, i, fullPath, tsStart
+Dim acbrUpdateWanted
+Dim wantComercio, wantFinanceiro, wantFiscal
 
 Log "----------------------------------------------"
 Log " Instalador do ACBr para Windows"
@@ -46,6 +48,7 @@ Log "----------------------------------------------"
 runtimePackages = Array( _
   "trunk2/Pacotes/Lazarus/synapse/laz_synapse.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrComum/ACBrComum.lpk", _
+  "trunk2/Pacotes/Lazarus/ACBrLibXML2/ACBrLibXML2.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrOpenSSL/ACBrOpenSSL.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrDiversos/ACBrDiversos.lpk", _
   "trunk2/Pacotes/Lazarus/PCNComum/PCNComum.lpk", _
@@ -58,6 +61,7 @@ runtimePackages = Array( _
 lpkFiles = Array( _
   "trunk2/Pacotes/Lazarus/synapse/laz_synapse.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrComum/ACBrComum.lpk", _
+  "trunk2/Pacotes/Lazarus/ACBrLibXML2/ACBrLibXML2.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrOpenSSL/ACBrOpenSSL.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrDiversos/ACBrDiversos.lpk", _
   "trunk2/Pacotes/Lazarus/PCNComum/PCNComum.lpk", _
@@ -146,7 +150,6 @@ lpkFiscal = Array( _
 
 packagesDeps = Array( _
   "Stax,Stax.lpk", _
-  "laz_synapse.lpk,synapse", _
   "pack_powerpdf.lpk, pack_powerpdf" _
 )
 
@@ -207,6 +210,26 @@ Function CheckAcbrStructure(path)
   CheckAcbrStructure = FileExists(PathJoin(path, "Pacotes\Lazarus\ACBrComum\ACBrComum.lpk"))
 End Function
 
+' Retorna "svn", "git" ou "" conforme metadados do repositorio local.
+Function DetectAcbrRepoKind()
+  Dim okSvn
+  DetectAcbrRepoKind = ""
+  If Not FolderExists(vacbrPath) Then Exit Function
+  If FolderExists(PathJoin(vacbrPath, ".svn")) Then
+    DetectAcbrRepoKind = "svn"
+    Exit Function
+  End If
+  If FindSlikSvn() <> "" Then
+    EnsureSvn
+    okSvn = (RunCmdHidden(SvnCmd("info " & Quote(vacbrPath) & " >nul 2>nul")) = 0)
+    If okSvn Then
+      DetectAcbrRepoKind = "svn"
+      Exit Function
+    End If
+  End If
+  If FolderExists(PathJoin(vacbrPath, ".git")) Then DetectAcbrRepoKind = "git"
+End Function
+
 Sub MigrateOldAcbrLayout()
   Dim oldTrunk, tempPath, backupPath
   oldTrunk = PathJoin(vacbrPath, "trunk2")
@@ -241,44 +264,36 @@ Sub EnsureAcbrRepo()
     End If
     okGit = FolderExists(PathJoin(vacbrPath, ".git"))
     If CheckAcbrStructure(vacbrPath) And (okSvn Or okGit) Then
-      If okGit Then
-        Log "Atualizando ACBr via Git em: " & vacbrPath
-        RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
-      ElseIf okSvn Then
-        Log "Atualizando ACBr via SVN em: " & vacbrPath
-        EnsureSvn
-        RunCmdHidden SvnCmd("cleanup " & Quote(vacbrPath))
-        RunCmd SvnCmd("update --accept theirs-full " & Quote(vacbrPath))
+      Log "ACBr ja encontrado em: " & vacbrPath
+      If acbrUpdateWanted Then
+        If okSvn Then
+          Log "Atualizando ACBr via SVN em: " & vacbrPath
+          EnsureSvn
+          RunCmdHidden SvnCmd("cleanup " & Quote(vacbrPath))
+          RunCmd SvnCmd("update --accept theirs-full " & Quote(vacbrPath))
+        Else
+          Log "Atualizando ACBr via Git em: " & vacbrPath
+          RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
+        End If
+      Else
+        Log "Mantendo ACBr local sem atualizar."
       End If
       If CheckAcbrStructure(vacbrPath) Then Exit Sub
     End If
     If Not okSvn And Not okGit And Not CheckAcbrStructure(vacbrPath) Then
       Fail "Ja existe pasta ACBr, mas nao e SVN/Git valido:" & vbCrLf & "  " & vacbrPath
     End If
-    If CheckAcbrStructure(vacbrPath) Then Exit Sub
+    If CheckAcbrStructure(vacbrPath) Then
+      Log "ACBr local valido em: " & vacbrPath & " (sem metadados SVN/Git para atualizar)"
+      Exit Sub
+    End If
   End If
 
-  ' Preferir Git (MirrorProjetoACBr); SVN do SourceForge costuma falhar
+  ' Preferir SVN oficial; mirror Git se o SVN falhar
   maxTentativas = 2
   For tentativa = 1 To maxTentativas
     If Not FolderExists(PathJoin(vacbrPath, ".svn")) And Not FolderExists(PathJoin(vacbrPath, ".git")) Then
-      Log "ACBr nao encontrado. Clonando mirror Git MirrorProjetoACBr (" & tentativa & "/" & maxTentativas & ")..."
-      EnsureGit
-      If FolderExists(vacbrPath) Then
-        On Error Resume Next
-        gFSO.DeleteFolder vacbrPath, True
-        On Error GoTo 0
-      End If
-      rc = RunCmd("git clone --depth 1 --single-branch " & Quote(ACBR_GIT_URL) & " " & Quote(vacbrPath))
-      If FolderExists(PathJoin(vacbrPath, ".git")) Then
-        RunCmdHidden "git -C " & Quote(vacbrPath) & " config core.longpaths true"
-      End If
-      If CheckAcbrStructure(vacbrPath) Then
-        Log "ACBr obtido via Git: " & ACBR_GIT_URL
-        Exit Sub
-      End If
-
-      Log "Git mirror incompleto/falhou. Tentando SVN (SlikSvn) como fallback..."
+      Log "ACBr nao encontrado. Checkout SVN (" & tentativa & "/" & maxTentativas & ")..."
       If FolderExists(vacbrPath) Then
         On Error Resume Next
         gFSO.DeleteFolder vacbrPath, True
@@ -290,14 +305,34 @@ Sub EnsureAcbrRepo()
         Log "Checkout HTTPS falhou; tentando svn://"
         rc = RunCmd(SvnCmd("checkout " & Quote(ACBR_SVN_URL_ALT) & " " & Quote(vacbrPath)))
       End If
-    ElseIf FolderExists(PathJoin(vacbrPath, ".git")) Then
-      Log "Atualizando ACBr via Git em: " & vacbrPath
-      RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
-    Else
-      Log "Atualizando ACBr via SVN em: " & vacbrPath
+      If CheckAcbrStructure(vacbrPath) Then
+        Log "ACBr obtido via SVN: " & ACBR_SVN_URL
+        Exit Sub
+      End If
+
+      Log "SVN incompleto/falhou. Tentando mirror Git MirrorProjetoACBr..."
+      If FolderExists(vacbrPath) Then
+        On Error Resume Next
+        gFSO.DeleteFolder vacbrPath, True
+        On Error GoTo 0
+      End If
+      EnsureGit
+      rc = RunCmd("git clone --depth 1 --single-branch " & Quote(ACBR_GIT_URL) & " " & Quote(vacbrPath))
+      If FolderExists(PathJoin(vacbrPath, ".git")) Then
+        RunCmdHidden "git -C " & Quote(vacbrPath) & " config core.longpaths true"
+      End If
+      If CheckAcbrStructure(vacbrPath) Then
+        Log "ACBr obtido via Git: " & ACBR_GIT_URL
+        Exit Sub
+      End If
+    ElseIf FolderExists(PathJoin(vacbrPath, ".svn")) Then
+      Log "ACBr incompleto com .svn; atualizando via SVN em: " & vacbrPath
       EnsureSvn
       RunCmdHidden SvnCmd("cleanup " & Quote(vacbrPath))
       RunCmd SvnCmd("update --accept theirs-full " & Quote(vacbrPath))
+    Else
+      Log "ACBr incompleto com .git; atualizando via Git em: " & vacbrPath
+      RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
     End If
     If CheckAcbrStructure(vacbrPath) Then Exit Sub
     Log "Estrutura do ACBr incompleta apos tentativa " & tentativa & "/" & maxTentativas
@@ -380,53 +415,36 @@ End Function
 
 ' ===================== fluxo principal =====================
 
-If Not CommandExists("svn.exe") And Not CommandExists("svn") And Not CommandExists("git.exe") And Not CommandExists("git") Then
-  Fail "Precisa de 'svn' (oficial) ou 'git' (espelho frones/ACBr) no PATH."
+If FindSlikSvn() = "" And Not CommandExists("git.exe") And Not CommandExists("git") _
+   And Not CommandExists("winget.exe") And Not CommandExists("winget") Then
+  Fail "Precisa de SlikSVN, Git (mirror MirrorProjetoACBr) ou winget para instalar o Slik Subversion."
 End If
 ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp True
 
 vacbrPath = PathJoin(gLazarusComponents, "acbr")
-PrecheckAcbrDependencies
-EnsureAcbrRepo
-CleanComponentBuildArtifacts "ACBr", gLazarusComponents, vacbrPath, Array("Lib")
-Log "ACBr detectado em: " & vacbrPath
-
-tsStart = FileTimestamp(gLazBin)
+acbrUpdateWanted = False
 
 Log ""
+Log "=============================================="
+Log "Perguntas iniciais (depois disso nao havera novas perguntas)"
+Log "=============================================="
+
 Log "---------------  COMERCIO  ---------------"
-If AskYesNo("Incluir componentes de comercio", True) Then
-  Log "Adicionado: Comercio"
-  lpkFiles = ArrayAppend(lpkFiles, lpkComercio)
-End If
+wantComercio = AskYesNo("Incluir componentes de comercio", True)
 
 Log "--------------  FINANCEIRO  --------------"
-If AskYesNo("Incluir componentes financeiros", True) Then
-  Log "Adicionado: Financeiro"
-  lpkFiles = ArrayAppend(lpkFiles, lpkFinanceiro)
-End If
+wantFinanceiro = AskYesNo("Incluir componentes financeiros", True)
 
 Log "----------------  FISCAL  ----------------"
-If AskYesNo("Incluir componentes fiscais", True) Then
-  Log "Adicionado: Fiscal"
-  lpkFiles = ArrayAppend(lpkFiles, lpkFiscal)
-End If
+wantFiscal = AskYesNo("Incluir componentes fiscais", True)
 
 Log "------------  FORTES REPORT  -------------"
 frce_sn = AskYesNo("Incluir formularios/impressos FortesReport CE", True)
-If frce_sn Then
-  Log "Suporte Fortes-CE requerido"
-  packagesDeps = ArrayAppend(packagesDeps, Array("frce"))
-End If
 
 Log "---------------  LAZREPORT  --------------"
 lazreport_sn = AskYesNo("Incluir formularios/impressos LazReport", True)
-If lazreport_sn Then
-  Log "Suporte LazReport requerido"
-  packagesDeps = ArrayAppend(packagesDeps, Array("lazfpreportdesign"))
-End If
 
 Log "-----------------  FPDF  -----------------"
 fpdf_sn = AskYesNo("Incluir formularios/impressos FPDF", True)
@@ -436,10 +454,90 @@ escpos_sn = AskYesNo("Incluir suporte EscPos (matricial)?", True)
 
 AskWidgetset True
 
-' No Windows, windres j vem com o FPC  no precisa mingw-w64
-Log "Nota Windows: windres costuma j estar disponivel com o FPC; etapa mingw-w64 do Linux foi omitida."
+' Atualizacao do ACBr (se a pasta ja existir)
+Dim repoKind
+repoKind = ""
+If FolderExists(vacbrPath) And CheckAcbrStructure(vacbrPath) Then
+  repoKind = DetectAcbrRepoKind()
+  Log "------------  ACBR LOCAL  ------------"
+  Log "ACBr ja encontrado em: " & vacbrPath
+  If repoKind = "svn" Then
+    Log "Repositorio: SVN"
+    acbrUpdateWanted = AskYesNo("Deseja atualizar o ACBr via SVN antes de instalar?", True)
+  ElseIf repoKind = "git" Then
+    Log "Repositorio: Git"
+    acbrUpdateWanted = AskYesNo("Deseja atualizar o ACBr via Git antes de instalar?", True)
+  Else
+    Log "Pasta local sem .svn/.git; nao havera atualizacao remota."
+    acbrUpdateWanted = False
+  End If
+Else
+  Log "------------  ACBR  ------------"
+  Log "ACBr ainda nao esta em: " & vacbrPath
+  Log "Apos confirmar, sera feito checkout (SVN; fallback Git)."
+  acbrUpdateWanted = True
+End If
 
-Log "Iniciando instalao..."
+PrecheckAcbrDependencies
+
+Log ""
+Log "=============================================="
+Log "Resumo das opcoes"
+Log "=============================================="
+Log "Comercio     : " & CStr(wantComercio)
+Log "Financeiro   : " & CStr(wantFinanceiro)
+Log "Fiscal       : " & CStr(wantFiscal)
+Log "Fortes CE    : " & CStr(frce_sn)
+Log "LazReport    : " & CStr(lazreport_sn)
+Log "FPDF         : " & CStr(fpdf_sn)
+Log "EscPos       : " & CStr(escpos_sn)
+Log "Widgetset    : " & Replace(gWidgetsetArg, "--widgetset=", "")
+If FolderExists(vacbrPath) And CheckAcbrStructure(vacbrPath) Then
+  If acbrUpdateWanted Then
+    Log "ACBr local   : atualizar (" & repoKind & ")"
+  Else
+    Log "ACBr local   : manter sem atualizar"
+  End If
+Else
+  Log "ACBr local   : baixar (SVN/Git)"
+End If
+Log "=============================================="
+
+If Not AskYesNo("Confirmar e iniciar download/instalacao (sem mais perguntas)?", True) Then
+  Fail "Instalacao cancelada pelo usuario."
+End If
+
+' Aplica escolhas (sem novas perguntas)
+If wantComercio Then
+  Log "Adicionado: Comercio"
+  lpkFiles = ArrayAppend(lpkFiles, lpkComercio)
+End If
+If wantFinanceiro Then
+  Log "Adicionado: Financeiro"
+  lpkFiles = ArrayAppend(lpkFiles, lpkFinanceiro)
+End If
+If wantFiscal Then
+  Log "Adicionado: Fiscal"
+  lpkFiles = ArrayAppend(lpkFiles, lpkFiscal)
+End If
+If frce_sn Then
+  Log "Suporte Fortes-CE requerido"
+  packagesDeps = ArrayAppend(packagesDeps, Array("frce"))
+End If
+If lazreport_sn Then
+  Log "Suporte LazReport requerido"
+  packagesDeps = ArrayAppend(packagesDeps, Array("lazfpreportdesign"))
+End If
+
+Log "Nota Windows: windres costuma j estar disponivel com o FPC; etapa mingw-w64 do Linux foi omitida."
+Log "Iniciando download/atualizacao e instalacao..."
+
+EnsureAcbrRepo
+CleanComponentBuildArtifacts "ACBr", gLazarusComponents, vacbrPath, Array("Lib")
+Log "ACBr detectado em: " & vacbrPath
+
+tsStart = FileTimestamp(gLazBin)
+
 Log "Verificando pacotes .lpk..."
 
 Dim ultimos(), uCount, kept(), keptCount, missingCount
@@ -495,6 +593,10 @@ For i = 0 To UBound(runtimePackages)
   Log "  Compilando: " & fullPath
   rc = RunLazBuild(Quote(fullPath))
   If rc <> 0 Then Fail "Falha ao compilar runtime: " & fullPath
+  ' Runtime-only nao aceita --add-package; registra via link.
+  ' Synapse vem do proprio ACBr (synalist).
+  rc = RunLazBuild("--add-package-link " & Quote(fullPath))
+  If rc <> 0 Then Log "Aviso: --add-package-link falhou para " & fullPath
 Next
 Log "Pacotes de runtime compilados com sucesso."
 
@@ -546,3 +648,4 @@ AssertIdeRebuilt tsStart
 Log "=============================================="
 Log "Concluido. Abra o Lazarus e confira os pacotes ACBr na paleta."
 Log "=============================================="
+FinishOk

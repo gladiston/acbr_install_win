@@ -7,11 +7,11 @@ dir = fso.GetParentFolderName(WScript.ScriptFullName)
 failed = 0
 tests = Array( _
   "lpkinstall-builtin.vbs", _
+  "lpkinstall-curadoria.vbs", _
   "lpkinstall-zeos.vbs", _
   "lpkinstall-frce.vbs", _
   "lpkinstall-stax.vbs", _
   "lpkinstall-powerpdf.vbs", _
-  "lpkinstall-synapse.vbs", _
   "lpkinstall-acbr.vbs" _
 )
 WScript.Echo "=== TESTE AUTOMATICO ACBR_INSTALL_WIN ==="

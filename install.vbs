@@ -40,11 +40,11 @@ End Sub
 
 Sub InstallAll()
   RunInstaller "lpkinstall-builtin.vbs"
+  RunInstaller "lpkinstall-curadoria.vbs"
   RunInstaller "lpkinstall-zeos.vbs"
   RunInstaller "lpkinstall-frce.vbs"
   RunInstaller "lpkinstall-stax.vbs"
   RunInstaller "lpkinstall-powerpdf.vbs"
-  RunInstaller "lpkinstall-synapse.vbs"
   RunInstaller "lpkinstall-acbr.vbs"
 End Sub
 
@@ -59,8 +59,8 @@ Do
   Log "3. Instalar o Fortes Community Edition (relatorios)"
   Log "4. Instalar o Stax"
   Log "5. Instalar o PowerPDF"
-  Log "6. Instalar o Synapse (depende de stax)"
-  Log "7. Instalar o ACBr (depende das demais opcoes acima)"
+  Log "6. Instalar o ACBr (inclui Synapse embutido; depende das demais opcoes acima)"
+  Log "7. Instalar curadoria do editor"
   Log "8. Instalar tudo"
   Log "X. Sair"
   Log "=============================================="
@@ -72,12 +72,12 @@ Do
     Case "3": RunInstaller "lpkinstall-frce.vbs"
     Case "4": RunInstaller "lpkinstall-stax.vbs"
     Case "5": RunInstaller "lpkinstall-powerpdf.vbs"
-    Case "6": RunInstaller "lpkinstall-synapse.vbs"
-    Case "7": RunInstaller "lpkinstall-acbr.vbs"
+    Case "6": RunInstaller "lpkinstall-acbr.vbs"
+    Case "7": RunInstaller "lpkinstall-curadoria.vbs"
     Case "8": InstallAll
     Case "x"
       Log "Saindo."
-      WScript.Quit 0
+      ExitScript 0
     Case Else
       Log "Opcao invalida."
   End Select

@@ -1,4 +1,5 @@
 ' lpkinstall-frce.vbs - Compila e instala FortesReport-CE no Lazarus (Windows)
+' Fonte: Git https://github.com/fortesinformatica/fortesreport-ce.git
 
 Option Explicit
 
@@ -10,7 +11,7 @@ Sub Include(relativeFile)
     WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
-    Set stream = fso.OpenTextFile(path, 1)
+  Set stream = fso.OpenTextFile(path, 1)
   content = stream.ReadAll
   stream.Close
   ExecuteGlobal content
@@ -31,6 +32,7 @@ AskWidgetset True
 EnsureGit
 
 fortesDir = PathJoin(gLazarusComponents, "fortesreport-ce")
+fortesBranch = ""
 
 Function SelectFortesBranch()
   Dim resp, custom
@@ -81,12 +83,13 @@ Sub SwitchFortesBranch()
     rc = RunCmd("git -C " & Quote(fortesDir) & " switch " & Quote(fortesBranch))
     If rc = 0 Then RunCmd "git -C " & Quote(fortesDir) & " pull -f"
   End If
-  If rc <> 0 Then Fail "No foi possvel trocar para a branch: " & fortesBranch
+  If rc <> 0 Then Fail "Nao foi possivel trocar para a branch: " & fortesBranch
 End Sub
 
-Sub EnsureFortesRepo()
+Sub EnsureFortesFromGit()
+  EnsureGit
   If FolderExists(fortesDir) And Not FolderExists(PathJoin(fortesDir, ".git")) Then
-    Fail "J existe pasta fortesreport-ce, mas no  repositrio git: " & fortesDir
+    Fail "Ja existe pasta fortesreport-ce, mas nao e repositorio git: " & fortesDir
   End If
   If Not FolderExists(PathJoin(fortesDir, ".git")) Then
     rc = RunCmd("git clone " & Quote(FORTES_REPO_URL) & " " & Quote(fortesDir))
@@ -94,7 +97,7 @@ Sub EnsureFortesRepo()
   Else
     rc = RunCmd("git -C " & Quote(fortesDir) & " pull -f")
     If rc <> 0 Then
-      Log "Aviso: git pull falhou; atualizando referncias..."
+      Log "Aviso: git pull falhou; atualizando referencias..."
       RunCmd "git -C " & Quote(fortesDir) & " fetch --all --prune"
     End If
   End If
@@ -103,18 +106,20 @@ Sub EnsureFortesRepo()
 End Sub
 
 fortesBranch = SelectFortesBranch()
-EnsureFortesRepo
+EnsureFortesFromGit
+
 CleanComponentBuildArtifacts "FortesReport-CE", gLazarusComponents, fortesDir, Array("Binary\libLaz")
 EnsureFpc
 
 frceLpk = PathJoin(fortesDir, "Packages\frce.lpk")
 If Not FileExists(frceLpk) Then
-  Fail "Estrutura do FortesReport-CE invlida. No encontrei: " & frceLpk
+  Fail "Estrutura do FortesReport-CE invalida. Nao encontrei: " & frceLpk
 End If
 
 Log "=============================================="
 Log "FortesReport-CE no Lazarus"
 Log "Lazarus : " & gLazarusDir
+Log "Fonte   : " & FORTES_REPO_URL
 Log "Branch  : " & fortesBranch
 Log "Pacote  : " & frceLpk
 Log "=============================================="
@@ -123,3 +128,4 @@ rc = RunLazBuild("--add-package " & Quote(frceLpk))
 If rc <> 0 Then Fail "Erro ao instalar FortesReport-CE."
 RebuildIde
 Log "Concluido. Abra o Lazarus para ver o FortesReport-CE na paleta."
+FinishOk

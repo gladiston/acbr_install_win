@@ -10,7 +10,7 @@ Sub Include(relativeFile)
     WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
-    Set stream = fso.OpenTextFile(path, 1)
+  Set stream = fso.OpenTextFile(path, 1)
   content = stream.ReadAll
   stream.Close
   ExecuteGlobal content
@@ -26,16 +26,31 @@ SetupPcp False
 EnsureFpc
 AskWidgetset True
 
-Dim packages, n, resp
+Dim packages, n, i, fullLpk, rc, ts, baseList
+
+baseList = Array( _
+  "exampleswindow\exampleprojects.lpk", _
+  "lazreport\source\lazreport.lpk", _
+  "fpreport\design\lazfpreportdesign.lpk", _
+  "images\imagesforlazarus.lpk", _
+  "dbexport\lazdbexport.lpk", _
+  "multithreadprocs\multithreadprocslaz.lpk", _
+  "onlinepackagemanager\onlinepackagemanager.lpk" _
+)
+
+Log ""
+Log "---------- PACOTES BASICOS (sempre) ---------"
+For i = 0 To UBound(baseList)
+  Log "  - " & baseList(i)
+  Log "      " & PathJoin(gLazarusComponents, baseList(i))
+Next
+
 n = 0
 ReDim packages(20)
-packages(n) = "exampleswindow\exampleprojects.lpk" : n = n + 1
-packages(n) = "lazreport\source\lazreport.lpk" : n = n + 1
-packages(n) = "fpreport\design\lazfpreportdesign.lpk" : n = n + 1
-packages(n) = "images\imagesforlazarus.lpk" : n = n + 1
-packages(n) = "dbexport\lazdbexport.lpk" : n = n + 1
-packages(n) = "multithreadprocs\multithreadprocslaz.lpk" : n = n + 1
-packages(n) = "onlinepackagemanager\onlinepackagemanager.lpk" : n = n + 1
+For i = 0 To UBound(baseList)
+  packages(n) = baseList(i)
+  n = n + 1
+Next
 
 Log ""
 Log "---------- OPCOES DE DOCKING ---------"
@@ -48,12 +63,24 @@ If AskYesNo("Deseja ativar o docking de formulario na IDE", False) Then
 End If
 ReDim Preserve packages(n - 1)
 
-Dim i, fullLpk, rc, ts
 Log ""
-Log "---------- PACOTES A INSTALAR ---------"
+Log "---------- PACOTES QUE SERAO INSTALADOS ---------"
 For i = 0 To UBound(packages)
-  Log "  - " & PathJoin(gLazarusComponents, packages(i))
+  fullLpk = PathJoin(gLazarusComponents, packages(i))
+  If FileExists(fullLpk) Then
+    Log "  [OK] " & packages(i)
+  Else
+    Log "  [AUSENTE] " & packages(i)
+  End If
+  Log "       " & fullLpk
 Next
+Log "Total: " & (UBound(packages) + 1) & " pacote(s)"
+Log ""
+
+If Not AskYesNo("Prosseguir com a instalacao destes pacotes", True) Then
+  Log "Instalacao dos pacotes basicos cancelada."
+  ExitScript 0
+End If
 
 Log "=============================================="
 Log "Iniciando registro de pacotes..."
@@ -73,3 +100,4 @@ Next
 
 RebuildIde
 Log "SUCESSO: IDE Lazarus recompilada e pacotes instalados."
+FinishOk

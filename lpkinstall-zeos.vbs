@@ -1,4 +1,5 @@
 ' lpkinstall-zeos.vbs - Compila (runtime) e instala (design-time) Zeos no Lazarus (Windows)
+' Fonte: Git https://github.com/marsupilami79/zeoslib.git
 
 Option Explicit
 
@@ -10,7 +11,7 @@ Sub Include(relativeFile)
     WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
-    Set stream = fso.OpenTextFile(path, 1)
+  Set stream = fso.OpenTextFile(path, 1)
   content = stream.ReadAll
   stream.Close
   ExecuteGlobal content
@@ -30,6 +31,7 @@ SetupPcp False
 EnsureGit
 
 zeosDir = PathJoin(gLazarusComponents, "zeoslib")
+zeosBranch = ""
 
 Function SelectZeosBranch()
   Dim resp, custom
@@ -45,7 +47,7 @@ Function SelectZeosBranch()
   Select Case LCase(resp)
     Case ""
       Log "Instalacao do Zeos cancelada."
-      WScript.Quit 0
+      ExitScript 0
     Case "1", "origin/8.0-patches"
       SelectZeosBranch = "origin/8.0-patches"
     Case "2", "origin/8.0.0-stable"
@@ -90,12 +92,13 @@ Sub SwitchZeosBranch()
     rc = RunCmd("git -C " & Quote(zeosDir) & " switch " & Quote(zeosBranch))
     If rc = 0 Then RunCmd "git -C " & Quote(zeosDir) & " pull -f"
   End If
-  If rc <> 0 Then Fail "No foi possvel trocar para a branch: " & zeosBranch
+  If rc <> 0 Then Fail "Nao foi possivel trocar para a branch: " & zeosBranch
 End Sub
 
-Sub EnsureZeosRepo()
+Sub EnsureZeosFromGit()
+  EnsureGit
   If FolderExists(zeosDir) And Not FolderExists(PathJoin(zeosDir, ".git")) Then
-    Fail "J existe pasta zeoslib, mas no  repositrio git: " & zeosDir
+    Fail "Ja existe pasta zeoslib, mas nao e repositorio git: " & zeosDir
   End If
   If Not FolderExists(PathJoin(zeosDir, ".git")) Then
     rc = RunCmd("git clone " & Quote(ZEOS_REPO_URL) & " " & Quote(zeosDir))
@@ -103,7 +106,7 @@ Sub EnsureZeosRepo()
   Else
     rc = RunCmd("git -C " & Quote(zeosDir) & " pull -f")
     If rc <> 0 Then
-      Log "Aviso: git pull falhou; atualizando referncias remotas..."
+      Log "Aviso: git pull falhou; atualizando referencias remotas..."
       RunCmd "git -C " & Quote(zeosDir) & " fetch --all --prune"
     End If
   End If
@@ -112,13 +115,13 @@ Sub EnsureZeosRepo()
 End Sub
 
 Sub PatchZeosFpcSizeT()
-  Dim compatFile, text, oldLine, newBlock
+  Dim compatFile, text, oldLine, newBlock, out
   compatFile = PathJoin(zeosDir, "src\core\ZCompatibility.pas")
   If Not FileExists(compatFile) Then Exit Sub
   text = gFSO.OpenTextFile(compatFile, 1).ReadAll
   oldLine = "  {$IFNDEF FPC}{$IF NOT DECLARED(size_t)}size_t = Cardinal;{$IFEND}{$ENDIF} // For older Delphis"
   If InStr(text, oldLine) = 0 Then Exit Sub
-  Log "Aplicando correo de compatibilidade FPC (size_t) em ZCompatibility.pas..."
+  Log "Aplicando correcao de compatibilidade FPC (size_t) em ZCompatibility.pas..."
   newBlock = "  {$IFDEF FPC}" & vbCrLf & _
     "    {$IF not declared(size_t)}" & vbCrLf & _
     "      {$IFDEF WINDOWS}" & vbCrLf & _
@@ -134,7 +137,7 @@ Sub PatchZeosFpcSizeT()
     "  {$ELSE}" & vbCrLf & _
     "    {$IF NOT DECLARED(size_t) AND DECLARED(TSize_T)}size_t = TSize_T;{$ELSE}size_t = Cardinal;{$IFEND} // For older Delphis" & vbCrLf & _
     "  {$ENDIF}"
-  Dim out
+  text = Replace(text, oldLine, newBlock, 1, 1)
   Set out = gFSO.OpenTextFile(compatFile, 2, True)
   out.Write text
   out.Close
@@ -157,8 +160,10 @@ Sub PatchZeosFpcTFormatSettings()
   out.Close
   Log "  Corrigido: " & cborFile
 End Sub
+
 zeosBranch = SelectZeosBranch()
-EnsureZeosRepo
+EnsureZeosFromGit
+
 PatchZeosFpcSizeT
 PatchZeosFpcTFormatSettings
 CleanComponentBuildArtifacts "Zeos", gLazarusComponents, zeosDir, Array("packages\lazarus\lib")
@@ -177,6 +182,7 @@ designPkgs = Array("zcomponentdesign.lpk")
 Log "=============================================="
 Log "Zeos no Lazarus"
 Log "Lazarus : " & gLazarusDir
+Log "Fonte   : " & ZEOS_REPO_URL
 Log "Branch  : " & zeosBranch
 Log "Zeos    : " & zeosLazDir
 Log "=============================================="
@@ -199,3 +205,4 @@ Next
 
 RebuildIde
 Log "Concluido. Abra o Lazarus para ver o Zeos na paleta."
+FinishOk
