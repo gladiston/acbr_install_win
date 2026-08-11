@@ -36,11 +36,19 @@ Funções compartilhadas ficam em `lpkinstall-common.vbs`.
 
 ## Requisitos
 
-- Windows com `cscript` (incluído no sistema).
-- Lazarus/FPC já instalados (`lazbuild.exe` na pasta do Lazarus).
+- Windows com `cscript` (incluido no sistema).
+- Lazarus/FPC ja instalados (`lazbuild.exe` na pasta do Lazarus).
 - IDE Lazarus **fechada** antes de executar.
-- [Git for Windows](https://git-scm.com/download/win) no PATH (Zeos, Fortes, Stax, Synapse).
-- Cliente SVN no PATH — TortoiseSVN (com “command line tools”), SlikSVN, etc. (ACBr e PowerPDF).
+- [Git for Windows](https://git-scm.com/download/win) no PATH (Zeos, Fortes, Stax, Synapse, ACBr).
+- [Slik Subversion](https://sliksvn.com/download/) 1.14.x no PATH (opcional; so usado como fallback). Se ausente, o script tenta `winget install --id Slik.Subversion`.
+
+## Fontes de download
+
+| Pacote | Fonte principal | Fallback |
+|--------|-----------------|----------|
+| ACBr | Git `https://github.com/MirrorProjetoACBr/ACBr.git` | SVN SourceForge (SlikSVN) |
+| PowerPDF | Tarball SourceForge (`powerpdf_0.9.17_...tar.gz`) | SVN Lazarus CCR |
+| Demais | GitHub (git clone/pull) | — |
 
 ## Detecção do Lazarus
 

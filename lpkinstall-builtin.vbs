@@ -7,7 +7,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -20,9 +20,10 @@ Include "lpkinstall-common.vbs"
 RequireCscript
 InitCommon
 
-ResolveLazarus GetArgOrEmpty(0)
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp False
+EnsureFpc
 AskWidgetset True
 
 Dim packages, n, resp
@@ -37,12 +38,12 @@ packages(n) = "multithreadprocs\multithreadprocslaz.lpk" : n = n + 1
 packages(n) = "onlinepackagemanager\onlinepackagemanager.lpk" : n = n + 1
 
 Log ""
-Log "---------- OPES DE DOCKING ---------"
+Log "---------- OPCOES DE DOCKING ---------"
 If AskYesNo("Deseja ativar o docking na IDE", False) Then
   packages(n) = "anchordocking\anchordocking.lpk" : n = n + 1
   packages(n) = "anchordocking\design\anchordockingdsgn.lpk" : n = n + 1
 End If
-If AskYesNo("Deseja ativar o docking de formulrio na IDE", False) Then
+If AskYesNo("Deseja ativar o docking de formulario na IDE", False) Then
   packages(n) = "dockedformeditor\dockedformeditor.lpk" : n = n + 1
 End If
 ReDim Preserve packages(n - 1)
@@ -66,7 +67,7 @@ For i = 0 To UBound(packages)
     rc = RunLazBuild("--add-package " & Quote(fullLpk))
     If rc <> 0 Then Fail "Erro ao instalar: " & fullLpk
   Else
-    Log "Aviso: pacote no encontrado: " & packages(i)
+    Log "Aviso: pacote nao encontrado: " & packages(i)
   End If
 Next
 

@@ -1,12 +1,12 @@
-' lpkinstall-common.vbs - Funes compartilhadas pelos instaladores Lazarus (Windows)
-' Uso: Include "lpkinstall-common.vbs" no incio de cada script (via ExecuteGlobal)
+' lpkinstall-common.vbs - Funcoes compartilhadas pelos instaladores Lazarus (Windows)
+' Uso: Include via ExecuteGlobal em cada script
 
 Option Explicit
 
 Dim gFSO, gShell, gScriptDir
 Dim gLazarusDir, gLazBuild, gLazBin, gLazarusComponents
 Dim gPcpArg, gPcpDir, gWidgetsetArg
-Dim gLogFile
+Dim gLogFile, gAutoMode, gSvnExe, gGitExe
 
 Sub InitCommon()
   Set gFSO = CreateObject("Scripting.FileSystemObject")
@@ -20,7 +20,36 @@ Sub InitCommon()
   gPcpDir = ""
   gWidgetsetArg = ""
   gLogFile = ""
+  gAutoMode = False
+  gSvnExe = "svn"
+  gGitExe = "git"
+  DetectAutoMode
 End Sub
+
+Sub DetectAutoMode()
+  Dim i, a
+  gAutoMode = False
+  For i = 0 To WScript.Arguments.Count - 1
+    a = LCase(Trim(WScript.Arguments(i)))
+    If a = "/auto" Or a = "--auto" Or a = "-auto" Then
+      gAutoMode = True
+      Exit Sub
+    End If
+  Next
+  If LCase(gShell.ExpandEnvironmentStrings("%ACBR_AUTO%")) = "1" Then gAutoMode = True
+End Sub
+
+Function GetLazarusArg()
+  Dim i, a
+  For i = 0 To WScript.Arguments.Count - 1
+    a = Trim(WScript.Arguments(i))
+    If a <> "" And Left(a, 1) <> "/" And Left(a, 1) <> "-" Then
+      GetLazarusArg = a
+      Exit Function
+    End If
+  Next
+  GetLazarusArg = ""
+End Function
 
 Sub Log(msg)
   WScript.Echo msg
@@ -33,15 +62,19 @@ Sub Log(msg)
 End Sub
 
 Sub InitLog(baseName)
-  gLogFile = gFSO.BuildPath(gScriptDir, baseName & ".log")
   Dim f
+  gLogFile = gFSO.BuildPath(gScriptDir, baseName & ".log")
   Set f = gFSO.OpenTextFile(gLogFile, 2, True)
   f.WriteLine "log criado em " & Now
   f.Close
 End Sub
 
 Sub Fail(msg)
-  Log "Erro: " & msg
+  If Left(LCase(Trim(msg)), 5) = "erro:" Then
+    Log msg
+  Else
+    Log "Erro: " & msg
+  End If
   WScript.Quit 1
 End Sub
 
@@ -68,6 +101,10 @@ End Function
 
 Function Ask(promptText, defaultValue)
   Dim line
+  If gAutoMode Then
+    Ask = defaultValue
+    Exit Function
+  End If
   WScript.StdOut.Write promptText
   line = WScript.StdIn.ReadLine
   If Trim(line) = "" Then
@@ -79,6 +116,11 @@ End Function
 
 Function AskYesNo(promptText, defaultYes)
   Dim line, defHint
+  If gAutoMode Then
+    Log promptText & " -> auto=" & CStr(defaultYes)
+    AskYesNo = defaultYes
+    Exit Function
+  End If
   If defaultYes Then
     defHint = "S/n"
   Else
@@ -145,16 +187,12 @@ Function CandidateLazarusPaths()
   CandidateLazarusPaths = list
 End Function
 
-' Detecta pasta do Lazarus. optionalArg = WScript.Arguments(0) se existir.
 Sub ResolveLazarus(optionalArg)
   Dim candidates, i, found
-
   found = ""
 
   If Trim(optionalArg) <> "" Then
-    If IsLazarusDir(optionalArg) Then
-      found = TrimSlash(optionalArg)
-    End If
+    If IsLazarusDir(optionalArg) Then found = TrimSlash(optionalArg)
   End If
 
   If found = "" Then
@@ -168,13 +206,16 @@ Sub ResolveLazarus(optionalArg)
   End If
 
   Do While found = "" Or Not IsLazarusDir(found)
-    Log "A pasta do Lazarus no foi detectada automaticamente ou  invlida."
+    If gAutoMode Then
+      Fail "Lazarus nao encontrado em modo /auto. Passe o caminho: cscript script.vbs C:\lazarus /auto"
+    End If
+    Log "A pasta do Lazarus nao foi detectada automaticamente ou e invalida."
     Log "Locais tentados: C:\lazarus, %USERPROFILE%\lazarus, fpcupdeluxe, Program Files, etc."
-    found = Ask("Informe onde o Lazarus est instalado (pasta que contm lazbuild.exe): ", "")
+    found = Ask("Informe onde o Lazarus esta instalado (pasta com lazbuild.exe): ", "")
     found = TrimSlash(found)
-    If found = "" Then Fail "Pasta do Lazarus no informada."
+    If found = "" Then Fail "Pasta do Lazarus nao informada."
     If Not IsLazarusDir(found) Then
-      Log "lazbuild.exe no encontrado em: " & found
+      Log "lazbuild.exe nao encontrado em: " & found
       found = ""
     End If
   Loop
@@ -185,7 +226,7 @@ Sub ResolveLazarus(optionalArg)
   gLazarusComponents = PathJoin(gLazarusDir, "components")
 
   If Not FolderExists(gLazarusComponents) Then
-    Fail "Diretrio de componentes do Lazarus no encontrado:" & vbCrLf & "  " & gLazarusComponents
+    Fail "Diretorio de componentes do Lazarus nao encontrado:" & vbCrLf & "  " & gLazarusComponents
   End If
 
   Log "Lazarus detectado em: " & gLazarusDir
@@ -218,23 +259,21 @@ Function DefaultPcpCandidates()
 End Function
 
 Sub SetupPcp(optionalAsk)
-  Dim candidates, suggested, resp, usePcp
+  Dim candidates, suggested, resp, usePcp, parentCfg
   candidates = DefaultPcpCandidates()
   suggested = candidates(0)
 
-  ' fpcupdeluxe perto do Lazarus
   If InStr(1, LCase(gLazarusDir), "fpcupdeluxe", 1) > 0 Then
-    Dim parentCfg
     parentCfg = PathJoin(gFSO.GetParentFolderName(gLazarusDir), "config_lazarus")
     If FolderExists(parentCfg) Then suggested = parentCfg
   End If
 
-  If optionalAsk Then
-    Log "-------  DIRETRIO DE CONFIGURAO (--pcp)  -------"
-    Log "Sugesto: " & suggested
-    usePcp = AskYesNo("Voc usa --pcp para carregar o Lazarus", True)
+  If optionalAsk And Not gAutoMode Then
+    Log "-------  DIRETORIO DE CONFIGURACAO (--pcp)  -------"
+    Log "Sugestao: " & suggested
+    usePcp = AskYesNo("Voce usa --pcp para carregar o Lazarus?", True)
     If usePcp Then
-      resp = Ask("Informe o caminho do PCP (ENTER = sugesto): ", suggested)
+      resp = Ask("Informe o caminho do PCP (ENTER = sugestao): ", suggested)
       If Trim(resp) = "" Then resp = suggested
       gPcpDir = TrimSlash(resp)
       gPcpArg = "--pcp=" & Quote(gPcpDir)
@@ -242,10 +281,9 @@ Sub SetupPcp(optionalAsk)
     Else
       gPcpDir = PathJoin(gShell.ExpandEnvironmentStrings("%LOCALAPPDATA%"), "lazarus")
       gPcpArg = ""
-      Log "Usando PCP padro do Windows: " & gPcpDir
+      Log "Usando PCP padrao do Windows: " & gPcpDir
     End If
   Else
-    ' Sem perguntar: se houver config fpcupdeluxe, usa; seno deixa vazio (padro do Lazarus)
     If FolderExists(suggested) And InStr(1, LCase(suggested), "fpcupdeluxe", 1) > 0 Then
       gPcpDir = suggested
       gPcpArg = "--pcp=" & Quote(gPcpDir)
@@ -253,6 +291,7 @@ Sub SetupPcp(optionalAsk)
       gPcpDir = PathJoin(gShell.ExpandEnvironmentStrings("%LOCALAPPDATA%"), "lazarus")
       gPcpArg = ""
     End If
+    If gAutoMode Then Log "PCP (auto): " & gPcpDir
   End If
 End Sub
 
@@ -261,7 +300,7 @@ Function Quote(s)
 End Function
 
 Function DetectWidgetset()
-  Dim idemake, content, ws, rePos
+  Dim idemake, content, ws
   ws = "win32"
   If gPcpDir = "" Then
     DetectWidgetset = ws
@@ -280,24 +319,37 @@ Function DetectWidgetset()
   DetectWidgetset = ws
 End Function
 
+Function IsValidWidgetset(name)
+  Dim n
+  n = LCase(Trim(name))
+  IsValidWidgetset = (n = "win32" Or n = "win64" Or n = "gtk" Or n = "gtk2" Or n = "gtk3" Or n = "qt" Or n = "qt5" Or n = "qt6" Or n = "nogui")
+End Function
+
 Sub AskWidgetset(allowEmptyDefault)
   Dim detected, resp
   detected = DetectWidgetset()
+  If gAutoMode Then
+    gWidgetsetArg = "--widgetset=" & detected
+    Log "Widgetset (auto): " & detected
+    Exit Sub
+  End If
   Log "----------  COMPONENTES VISUAIS  ---------"
   Log "Widgetset detectado/sugerido: " & detected
-  resp = Ask("Qual widgetset usar (ENTER = " & detected & "; no Windows normalmente win32): ", detected)
-  If LCase(resp) = "s" Then
-    Log "Resposta ignorada"
+  resp = Ask("Qual widgetset usar? ENTER=" & detected & " (win32/qt5/qt6): ", detected)
+  resp = LCase(Trim(resp))
+  If resp = "s" Or resp = "n" Or resp = "sim" Or resp = "nao" Then
+    Log "Resposta ignorada (use o nome do widgetset ou ENTER)"
     resp = detected
   End If
-  If LCase(resp) = "gtk" Then resp = "gtk2"
-  If Trim(resp) = "" Then resp = detected
-  If Trim(resp) <> "" Then
-    gWidgetsetArg = "--widgetset=" & resp
-    Log "Widgetset: " & resp
-  Else
-    gWidgetsetArg = ""
+  If resp = "gtk" Then resp = "gtk2"
+  If resp = "qt" Then resp = "qt5"
+  If resp = "" Then resp = detected
+  If Not IsValidWidgetset(resp) Then
+    Log "Widgetset invalido '" & resp & "', usando: " & detected
+    resp = detected
   End If
+  gWidgetsetArg = "--widgetset=" & resp
+  Log "Widgetset: " & resp
 End Sub
 
 Function IsLazarusRunning()
@@ -332,65 +384,147 @@ End Sub
 
 Function CommandExists(cmdName)
   Dim rc
-  rc = gShell.Run("cmd /c where " & cmdName & " >nul 2>nul", 0, True)
+  rc = gShell.Run("cmd.exe /c " & Quote("where " & cmdName & " >nul 2>nul"), 0, True)
   CommandExists = (rc = 0)
 End Function
 
 Sub EnsureGit()
-  If Not CommandExists("git.exe") And Not CommandExists("git") Then
-    Fail "No encontrei o executvel 'git' no PATH." & vbCrLf & _
-         "Instale o Git for Windows e execute novamente."
+  If CommandExists("git.exe") Or CommandExists("git") Then
+    gGitExe = "git"
+    Exit Sub
   End If
+  Fail "Nao encontrei o executavel 'git' no PATH." & vbCrLf & _
+       "Instale o Git for Windows e execute novamente."
 End Sub
+
+Function FindSlikSvn()
+  Dim candidates, i
+  candidates = Array( _
+    "C:\svn\bin\svn.exe", _
+    "C:\Program Files\SlikSvn\bin\svn.exe", _
+    "C:\Program Files (x86)\SlikSvn\bin\svn.exe", _
+    PathJoin(gShell.ExpandEnvironmentStrings("%ProgramFiles%"), "SlikSvn\bin\svn.exe") _
+  )
+  For i = 0 To UBound(candidates)
+    If FileExists(candidates(i)) Then
+      FindSlikSvn = candidates(i)
+      Exit Function
+    End If
+  Next
+  If CommandExists("svn.exe") Or CommandExists("svn") Then
+    FindSlikSvn = "svn"
+    Exit Function
+  End If
+  FindSlikSvn = ""
+End Function
 
 Sub EnsureSvn()
-  If Not CommandExists("svn.exe") And Not CommandExists("svn") Then
-    Fail "No encontrei o executvel 'svn' no PATH." & vbCrLf & _
-         "Instale o Subversion (TortoiseSVN com CLI, SlikSVN, etc.) e execute novamente."
+  Dim found, rc
+  found = FindSlikSvn()
+  If found <> "" Then
+    gSvnExe = found
+    If InStr(1, LCase(gSvnExe), "\svn\bin\", 1) > 0 Or InStr(1, LCase(gSvnExe), "sliksvn", 1) > 0 Then
+      Log "SVN (SlikSvn): " & gSvnExe
+    Else
+      Log "SVN: " & gSvnExe
+    End If
+    Exit Sub
   End If
+
+  Log "SVN nao encontrado. Tentando instalar Slik Subversion via winget..."
+  If CommandExists("winget.exe") Or CommandExists("winget") Then
+    rc = RunCmd("winget install --id Slik.Subversion -e --accept-package-agreements --accept-source-agreements")
+    If rc <> 0 Then
+      rc = RunCmd("winget install ""Slik Subversion"" --accept-package-agreements --accept-source-agreements")
+    End If
+    found = FindSlikSvn()
+    If found = "" Then
+      ' PATH da sessao pode nao ter atualizado; tenta caminhos tipicos de novo
+      gShell.Environment("PROCESS")("PATH") = "C:\svn\bin;C:\Program Files\SlikSvn\bin;" & gShell.Environment("PROCESS")("PATH")
+      found = FindSlikSvn()
+    End If
+    If found <> "" Then
+      gSvnExe = found
+      Log "SVN instalado: " & gSvnExe
+      Exit Sub
+    End If
+  Else
+    Log "winget nao disponivel para instalar o SlikSVN automaticamente."
+  End If
+
+  Fail "Nao encontrei o executavel 'svn' (SlikSVN 1.14.x recomendado)." & vbCrLf & _
+       "Instale com: winget install --id Slik.Subversion -e"
 End Sub
 
+Function SvnCmd(extraArgs)
+  SvnCmd = Quote(gSvnExe) & " --non-interactive --trust-server-cert-failures=unknown-ca,cn-mismatch,expired,not-yet-valid,other " & extraArgs
+End Function
+
 Sub EnsureFpc()
-  Dim home, tryDir, f, folder, subf
+  Dim home, tryDir, f, folder, subf, fpcRoot, dir1, dir2, sub2, cand
   If CommandExists("fpc.exe") Or CommandExists("fpc") Then Exit Sub
 
   home = gShell.ExpandEnvironmentStrings("%USERPROFILE%")
   tryDir = PathJoin(home, "fpcupdeluxe\fpc\bin")
   If Not FolderExists(tryDir) Then tryDir = "C:\fpcupdeluxe\fpc\bin"
   If FolderExists(tryDir) Then
-    ' procura fpc.exe em subpastas (ex.: x86_64-win64)
     Set folder = gFSO.GetFolder(tryDir)
     For Each subf In folder.SubFolders
       f = PathJoin(subf.Path, "fpc.exe")
       If FileExists(f) Then
         gShell.Environment("PROCESS")("PATH") = subf.Path & ";" & gShell.Environment("PROCESS")("PATH")
-        Log "Info: fpc adicionado ao PATH da sesso: " & subf.Path
+        Log "Info: fpc adicionado ao PATH da sessao: " & subf.Path
         Exit Sub
       End If
     Next
   End If
 
-  ' Tenta ao lado do Lazarus (instalao clssica)
   f = PathJoin(gFSO.GetParentFolderName(gLazarusDir), "fpc\bin\x86_64-win64\fpc.exe")
   If FileExists(f) Then
     gShell.Environment("PROCESS")("PATH") = gFSO.GetParentFolderName(f) & ";" & gShell.Environment("PROCESS")("PATH")
-    Log "Info: fpc adicionado ao PATH da sesso: " & gFSO.GetParentFolderName(f)
+    Log "Info: fpc adicionado ao PATH da sessao: " & gFSO.GetParentFolderName(f)
     Exit Sub
   End If
 
-  Fail "No encontrei o executvel 'fpc' no PATH."
+  If FolderExists(PathJoin(gLazarusDir, "fpc")) Then
+    fpcRoot = PathJoin(gLazarusDir, "fpc")
+    Set folder = gFSO.GetFolder(fpcRoot)
+    For Each dir1 In folder.SubFolders
+      If FolderExists(PathJoin(dir1.Path, "bin")) Then
+        Set dir2 = gFSO.GetFolder(PathJoin(dir1.Path, "bin"))
+        For Each sub2 In dir2.SubFolders
+          cand = PathJoin(sub2.Path, "fpc.exe")
+          If FileExists(cand) Then
+            gShell.Environment("PROCESS")("PATH") = sub2.Path & ";" & gShell.Environment("PROCESS")("PATH")
+            Log "Info: fpc (Lazarus) no PATH da sessao: " & sub2.Path
+            Exit Sub
+          End If
+        Next
+      End If
+    Next
+  End If
+
+  Fail "Nao encontrei o executavel 'fpc' no PATH."
 End Sub
 
-' Executa comando e retorna cdigo de sada. Mostra sada ao vivo via cmd.
 Function RunCmd(cmdline)
   Dim rc
   Log "Comando: " & cmdline
-  rc = gShell.Run("cmd /c " & cmdline, 1, True)
+  ' Evita cmd.exe /c ""..."" (quebra com --build-ide= e caminhos com aspas).
+  ' WScript.Shell.Run aceita a linha completa com o executavel entre aspas.
+  rc = gShell.Run(cmdline, 1, True)
   RunCmd = rc
 End Function
 
 Function RunCmdHidden(cmdline)
-  RunCmdHidden = gShell.Run("cmd /c " & cmdline, 0, True)
+  Dim rc
+  If InStr(cmdline, ">") > 0 Or InStr(cmdline, "|") > 0 Or InStr(cmdline, "&") > 0 Then
+    ' Redirecionamentos exigem cmd; /s evita a regra antiga de aspas do cmd.
+    rc = gShell.Run("cmd.exe /s /c " & Quote(cmdline), 0, True)
+  Else
+    rc = gShell.Run(cmdline, 0, True)
+  End If
+  RunCmdHidden = rc
 End Function
 
 Function LazBuildCmd(extraArgs)
@@ -414,29 +548,61 @@ Function FileTimestamp(path)
   FileTimestamp = CDbl(gFSO.GetFile(path).DateLastModified)
 End Function
 
+Sub RestoreLazarusExeIfMissing()
+  Dim oldExe
+  If gLazBin = "" Then Exit Sub
+  If FileExists(gLazBin) Then Exit Sub
+  oldExe = PathJoin(gLazarusDir, "lazarus.old.exe")
+  If FileExists(oldExe) Then
+    Log "Aviso: lazarus.exe ausente apos rebuild; restaurando de lazarus.old.exe"
+    On Error Resume Next
+    gFSO.CopyFile oldExe, gLazBin, True
+    On Error GoTo 0
+  End If
+End Sub
+
 Sub AssertIdeRebuilt(tsStart)
   Dim tsEnd
+  RestoreLazarusExeIfMissing
   If gLazBin = "" Or Not FileExists(gLazBin) Then
-    Fail "Binrio do Lazarus no encontrado aps a recompilao: " & gLazBin
+    Fail "Binario do Lazarus nao encontrado apos a recompilacao: " & gLazBin
   End If
   tsEnd = FileTimestamp(gLazBin)
-  If tsStart = tsEnd Then
-    Fail "A data/hora do arquivo 'lazarus.exe' no mudou. A recompilao pode ter falhado."
+  If tsStart > 0 And tsStart = tsEnd Then
+    Fail "A data/hora do arquivo 'lazarus.exe' nao mudou. A recompilacao pode ter falhado."
   End If
-  Log "Recompilao da IDE concluda com sucesso."
+  Log "Recompilacao da IDE concluida com sucesso."
 End Sub
 
 Sub RebuildIde()
   Dim ts, rc
+  EnsureFpc
   ts = FileTimestamp(gLazBin)
   Log "Recompilando a IDE Lazarus..."
-  rc = RunLazBuild("--build-ide= --build-mode=""Normal IDE""")
-  If rc <> 0 Then Fail "Erro na recompilao da IDE (cdigo " & rc & ")."
+  rc = RunLazBuild("--build-ide=")
+  RestoreLazarusExeIfMissing
+  If rc <> 0 Then
+    Fail "Erro na recompilacao da IDE (codigo " & rc & ")." & vbCrLf & _
+         "Tente manualmente: " & LazBuildCmd("--build-ide=")
+  End If
   AssertIdeRebuilt ts
 End Sub
 
+Function PathHasAllowedPrefix(rel, prefix)
+  Dim r, pfx
+  r = LCase(rel)
+  pfx = LCase(prefix)
+  If r = pfx Then
+    PathHasAllowedPrefix = True
+  ElseIf Left(r, Len(pfx) + 1) = pfx & "\" Then
+    PathHasAllowedPrefix = True
+  Else
+    PathHasAllowedPrefix = False
+  End If
+End Function
+
 Function IsAllowedBuildRelPath(rel)
-  Dim r, ok
+  Dim r
   r = Replace(Trim(rel), "/", "\")
   If r = "" Or r = "." Or r = ".." Then
     IsAllowedBuildRelPath = False
@@ -446,13 +612,7 @@ Function IsAllowedBuildRelPath(rel)
     IsAllowedBuildRelPath = False
     Exit Function
   End If
-  ok = False
-  If LCase(r) = "lib" Or LCase(Left(r, 4)) = "lib\" Then ok = True
-  If LCase(Left(r, 6)) = "binary" Then ok = True
-  If LCase(Left(r, 19)) = "packages\lazarus\lib" Then ok = True
-  If LCase(Left(r, 16)) = "stax-package\lib" Then ok = True
-  If LCase(Left(r, 10)) = "source\lib" Then ok = True
-  IsAllowedBuildRelPath = ok
+  IsAllowedBuildRelPath = PathHasAllowedPrefix(r, "lib") Or PathHasAllowedPrefix(r, "Binary") Or PathHasAllowedPrefix(r, "packages\lazarus\lib") Or PathHasAllowedPrefix(r, "Stax-package\lib") Or PathHasAllowedPrefix(r, "source\lib")
 End Function
 
 Function IsSubPath(parentPath, childPath)
@@ -470,11 +630,11 @@ Sub SafeRemoveBuildDir(componentName, anchorDir, componentDir, relPath)
   Dim target, absAnchor, absComponent, absTarget
   relPath = Replace(Trim(relPath), "/", "\")
   If Trim(anchorDir) = "" Or Trim(componentDir) = "" Or Trim(relPath) = "" Then
-    Log "Aviso: limpeza de build ignorada para " & componentName & " (parmetro em branco)."
+    Log "Aviso: limpeza de build ignorada para " & componentName & " (parametro em branco)."
     Exit Sub
   End If
   If Not IsAllowedBuildRelPath(relPath) Then
-    Log "Erro: limpeza recusada para " & componentName & "  caminho relativo no permitido: " & relPath
+    Log "Erro: limpeza recusada para " & componentName & " - caminho relativo nao permitido: " & relPath
     Exit Sub
   End If
   If Not FolderExists(anchorDir) Or Not FolderExists(componentDir) Then Exit Sub
@@ -486,19 +646,19 @@ Sub SafeRemoveBuildDir(componentName, anchorDir, componentDir, relPath)
   absTarget = gFSO.GetAbsolutePathName(target)
 
   If Not IsSubPath(absAnchor, absComponent) Then
-    Log "Erro: limpeza recusada  componente fora de components."
+    Log "Erro: limpeza recusada - componente fora de components."
     Exit Sub
   End If
   If Not IsSubPath(absComponent, absTarget) Then
-    Log "Erro: limpeza recusada  alvo fora do componente."
+    Log "Erro: limpeza recusada - alvo fora do componente."
     Exit Sub
   End If
   If LCase(absTarget) = LCase(absComponent) Or LCase(absTarget) = LCase(absAnchor) Then
-    Log "Erro: limpeza recusada  no  permitido apagar a raiz do componente."
+    Log "Erro: limpeza recusada - nao e permitido apagar a raiz do componente."
     Exit Sub
   End If
 
-  Log "Limpando artefatos de compilao (" & componentName & "): " & absTarget
+  Log "Limpando artefatos de compilacao (" & componentName & "): " & absTarget
   On Error Resume Next
   gFSO.DeleteFolder absTarget, True
   If Err.Number <> 0 Then
@@ -527,6 +687,32 @@ Function GetArgOrEmpty(index)
   End If
 End Function
 
+
+Function DownloadFile(url, destPath)
+  Dim rc
+  Log "Baixando: " & url
+  Log "Destino : " & destPath
+  If CommandExists("curl.exe") Or CommandExists("curl") Then
+    rc = RunCmd("curl.exe -L --fail --retry 3 --connect-timeout 30 -o " & Quote(destPath) & " " & Quote(url))
+    If rc = 0 And FileExists(destPath) Then
+      DownloadFile = True
+      Exit Function
+    End If
+  End If
+  rc = RunCmd("bitsadmin /transfer acbrdl /download /priority normal " & Quote(url) & " " & Quote(destPath))
+  DownloadFile = (rc = 0 And FileExists(destPath))
+End Function
+
+Function ExtractTarGz(archivePath, destDir)
+  Dim rc
+  If Not FolderExists(destDir) Then gFSO.CreateFolder destDir
+  If CommandExists("tar.exe") Or CommandExists("tar") Then
+    rc = RunCmd("tar.exe -xzf " & Quote(archivePath) & " -C " & Quote(destDir))
+    ExtractTarGz = (rc = 0)
+    Exit Function
+  End If
+  ExtractTarGz = False
+End Function
 Sub RequireCscript()
   Dim exe, sh, args, i, cmd
   exe = LCase(WScript.FullName)

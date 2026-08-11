@@ -7,7 +7,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -24,7 +24,7 @@ Const FORTES_REPO_URL = "https://github.com/fortesinformatica/fortesreport-ce.gi
 
 Dim fortesDir, fortesBranch, frceLpk, rc
 
-ResolveLazarus GetArgOrEmpty(0)
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp False
 AskWidgetset True
@@ -37,7 +37,7 @@ Function SelectFortesBranch()
   Log ""
   Log "------------ FORTESREPORT-CE ------------"
   Log "Qual branch do FortesReport-CE deseja instalar"
-  Log "1) origin/HEAD (padro)"
+  Log "1) origin/HEAD (padrao)"
   Log "2) outros"
   resp = Ask("> ", "1")
   Select Case LCase(resp)
@@ -52,7 +52,7 @@ Function SelectFortesBranch()
       RunCmd "git -C " & Quote(fortesDir) & " fetch --all --prune"
       RunCmd "git -C " & Quote(fortesDir) & " branch -r"
       custom = Ask("Digite a branch remota (ex.: origin/master): ", "")
-      If custom = "" Then Fail "Branch no informada."
+      If custom = "" Then Fail "Branch nao informada."
       SelectFortesBranch = custom
     Case Else
       SelectFortesBranch = resp
@@ -122,4 +122,4 @@ Log "=============================================="
 rc = RunLazBuild("--add-package " & Quote(frceLpk))
 If rc <> 0 Then Fail "Erro ao instalar FortesReport-CE."
 RebuildIde
-Log "Concludo. Abra o Lazarus para ver o FortesReport-CE na paleta."
+Log "Concluido. Abra o Lazarus para ver o FortesReport-CE na paleta."

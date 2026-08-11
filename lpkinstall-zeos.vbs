@@ -7,7 +7,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -24,7 +24,7 @@ Const ZEOS_REPO_URL = "https://github.com/marsupilami79/zeoslib.git"
 
 Dim zeosDir, zeosBranch, zeosLazDir, rc
 
-ResolveLazarus GetArgOrEmpty(0)
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp False
 EnsureGit
@@ -37,14 +37,14 @@ Function SelectZeosBranch()
   Log "--------------- ZEOS ---------------"
   Log "Qual branch do Zeos deseja instalar"
   Log "(ENTER vazio cancela)"
-  Log "1) origin/8.0-patches (recomendado para FPC 3.2.x)"
-  Log "2) origin/8.0.0-stable"
+  Log "1) origin/8.0-patches"
+  Log "2) origin/8.0.0-stable (recomendado no Windows/FPC 3.2.2)"
   Log "3) outra"
   Log "4) origin/HEAD (master; desenvolvimento)"
-  resp = Ask("> ", "")
+  resp = Ask("> ", "2")
   Select Case LCase(resp)
     Case ""
-      Log "Instalao do Zeos cancelada."
+      Log "Instalacao do Zeos cancelada."
       WScript.Quit 0
     Case "1", "origin/8.0-patches"
       SelectZeosBranch = "origin/8.0-patches"
@@ -59,7 +59,7 @@ Function SelectZeosBranch()
       RunCmd "git -C " & Quote(zeosDir) & " fetch --all --prune"
       RunCmd "git -C " & Quote(zeosDir) & " branch -r"
       custom = Ask("Digite a branch remota (ex.: origin/8.0-patches): ", "")
-      If custom = "" Then Fail "Branch do Zeos no informada."
+      If custom = "" Then Fail "Branch do Zeos nao informada."
       SelectZeosBranch = custom
     Case "4", "origin/head"
       SelectZeosBranch = "origin/HEAD"
@@ -141,20 +141,37 @@ Sub PatchZeosFpcSizeT()
   Log "  Corrigido: " & compatFile
 End Sub
 
+Sub PatchZeosFpcTFormatSettings()
+  Dim cborFile, text, oldBlock, newBlock, out
+  cborFile = PathJoin(zeosDir, "src\core\ZCbor.pas")
+  If Not FileExists(cborFile) Then Exit Sub
+  text = gFSO.OpenTextFile(cborFile, 1).ReadAll
+  oldBlock = "fmt := TFormatSettings.Create;"
+  If InStr(text, oldBlock) = 0 Then Exit Sub
+  newBlock = "{$IFDEF FPC}fmt := DefaultFormatSettings;{$ELSE}fmt := TFormatSettings.Create;{$ENDIF}"
+  If InStr(text, "DefaultFormatSettings;{$ELSE}fmt := TFormatSettings.Create") > 0 Then Exit Sub
+  Log "Aplicando correcao FPC (TFormatSettings) em ZCbor.pas..."
+  text = Replace(text, oldBlock, newBlock, 1, 1)
+  Set out = gFSO.OpenTextFile(cborFile, 2, True)
+  out.Write text
+  out.Close
+  Log "  Corrigido: " & cborFile
+End Sub
 zeosBranch = SelectZeosBranch()
 EnsureZeosRepo
 PatchZeosFpcSizeT
+PatchZeosFpcTFormatSettings
 CleanComponentBuildArtifacts "Zeos", gLazarusComponents, zeosDir, Array("packages\lazarus\lib")
 AskWidgetset True
 EnsureFpc
 
 zeosLazDir = PathJoin(zeosDir, "packages\lazarus")
 If Not FileExists(PathJoin(zeosLazDir, "zcomponent.lpk")) Then
-  Fail "Estrutura do Zeos invlida. No encontrei zcomponent.lpk em: " & zeosLazDir
+  Fail "Estrutura do Zeos invalida. Nao encontrei zcomponent.lpk em: " & zeosLazDir
 End If
 
 Dim runtimePkgs, designPkgs, i, pkg
-runtimePkgs = Array("zcomponent.lpk", "zcore.lpk", "zdbc.lpk", "zparsesql.lpk", "zplain.lpk")
+runtimePkgs = Array("zcore.lpk", "zplain.lpk", "zparsesql.lpk", "zdbc.lpk", "zcomponent.lpk")
 designPkgs = Array("zcomponentdesign.lpk")
 
 Log "=============================================="
@@ -166,7 +183,7 @@ Log "=============================================="
 
 For i = 0 To UBound(runtimePkgs)
   pkg = PathJoin(zeosLazDir, runtimePkgs(i))
-  If Not FileExists(pkg) Then Fail "Pacote no encontrado: " & pkg
+  If Not FileExists(pkg) Then Fail "Pacote nao encontrado: " & pkg
   Log "Compilando runtime: " & pkg
   rc = RunLazBuild(Quote(pkg))
   If rc <> 0 Then Fail "Falha ao compilar: " & pkg
@@ -174,11 +191,11 @@ Next
 
 For i = 0 To UBound(designPkgs)
   pkg = PathJoin(zeosLazDir, designPkgs(i))
-  If Not FileExists(pkg) Then Fail "Pacote no encontrado: " & pkg
+  If Not FileExists(pkg) Then Fail "Pacote nao encontrado: " & pkg
   Log "Instalando design-time: " & pkg
   rc = RunLazBuild("--add-package " & Quote(pkg))
   If rc <> 0 Then Fail "Falha ao instalar: " & pkg
 Next
 
 RebuildIde
-Log "Concludo. Abra o Lazarus para ver o Zeos na paleta."
+Log "Concluido. Abra o Lazarus para ver o Zeos na paleta."

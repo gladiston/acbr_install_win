@@ -7,7 +7,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -22,7 +22,7 @@ InitCommon
 
 Const STAX_GIT_URL = "https://github.com/dgaspary/fpStax.git"
 
-ResolveLazarus GetArgOrEmpty(0)
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp False
 AskWidgetset True
@@ -59,4 +59,4 @@ Log "=============================================="
 rc = RunLazBuild("--add-package " & Quote(staxLpk))
 If rc <> 0 Then Fail "Erro ao instalar Stax."
 RebuildIde
-Log "Concludo. Abra novamente o Lazarus para ver o Stax disponvel."
+Log "Concluido. Abra novamente o Lazarus para ver o Stax disponivel."

@@ -1,4 +1,4 @@
-' lpkinstall-acbr.vbs - Instalao de pacotes ACBr no Lazarus (Windows)
+' lpkinstall-acbr.vbs - Instalacao de pacotes ACBr no Lazarus (Windows)
 ' Portado de lpkinstall-acbr.sh
 ' Autor original: Gladiston Santana
 ' Licena: MIT
@@ -10,7 +10,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -25,6 +25,9 @@ InitCommon
 InitLog "lpkinstall-acbr.vbs"
 
 Const ACBR_SVN_URL = "https://svn.code.sf.net/p/acbr/code/trunk2"
+Const ACBR_SVN_URL_ALT = "svn://svn.code.sf.net/p/acbr/code/trunk2"
+' Mirror Git recomendado (mais estavel que SVN do SourceForge neste ambiente)
+Const ACBR_GIT_URL = "https://github.com/MirrorProjetoACBr/ACBr.git"
 
 Dim vacbrPath
 Dim frce_sn, lazreport_sn, fpdf_sn, escpos_sn
@@ -43,7 +46,6 @@ Log "----------------------------------------------"
 runtimePackages = Array( _
   "trunk2/Pacotes/Lazarus/synapse/laz_synapse.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrComum/ACBrComum.lpk", _
-  "trunk2/Pacotes/Lazarus/ACBrLibXML2/ACBrLibXML2.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrOpenSSL/ACBrOpenSSL.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrDiversos/ACBrDiversos.lpk", _
   "trunk2/Pacotes/Lazarus/PCNComum/PCNComum.lpk", _
@@ -56,7 +58,6 @@ runtimePackages = Array( _
 lpkFiles = Array( _
   "trunk2/Pacotes/Lazarus/synapse/laz_synapse.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrComum/ACBrComum.lpk", _
-  "trunk2/Pacotes/Lazarus/ACBrLibXML2/ACBrLibXML2.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrOpenSSL/ACBrOpenSSL.lpk", _
   "trunk2/Pacotes/Lazarus/ACBrDiversos/ACBrDiversos.lpk", _
   "trunk2/Pacotes/Lazarus/PCNComum/PCNComum.lpk", _
@@ -229,33 +230,81 @@ Sub MigrateOldAcbrLayout()
 End Sub
 
 Sub EnsureAcbrRepo()
-  Dim tentativa, maxTentativas, okSvn
+  Dim tentativa, maxTentativas, okSvn, okGit
   MigrateOldAcbrLayout
 
   If FolderExists(vacbrPath) Or FileExists(vacbrPath) Then
-    okSvn = (RunCmdHidden("svn info " & Quote(vacbrPath) & " >nul 2>nul") = 0)
-    If Not okSvn And Not FolderExists(PathJoin(vacbrPath, ".svn")) Then
-      Fail "J existe pasta ACBr, mas no  working copy SVN vlida:" & vbCrLf & "  " & vacbrPath
+    okSvn = FolderExists(PathJoin(vacbrPath, ".svn"))
+    If Not okSvn And FindSlikSvn() <> "" Then
+      EnsureSvn
+      okSvn = (RunCmdHidden(SvnCmd("info " & Quote(vacbrPath) & " >nul 2>nul")) = 0)
     End If
-  End If
-
-  maxTentativas = 3
-  For tentativa = 1 To maxTentativas
-    If Not FolderExists(PathJoin(vacbrPath, ".svn")) Then
-      Log "ACBr no encontrado. Baixando via SVN em: " & vacbrPath
-      RunCmd "svn checkout " & Quote(ACBR_SVN_URL) & " " & Quote(vacbrPath)
-    Else
-      Log "Atualizando ACBr via SVN em: " & vacbrPath
-      RunCmdHidden "svn cleanup " & Quote(vacbrPath)
-      RunCmd "svn update --accept theirs-full " & Quote(vacbrPath)
+    okGit = FolderExists(PathJoin(vacbrPath, ".git"))
+    If CheckAcbrStructure(vacbrPath) And (okSvn Or okGit) Then
+      If okGit Then
+        Log "Atualizando ACBr via Git em: " & vacbrPath
+        RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
+      ElseIf okSvn Then
+        Log "Atualizando ACBr via SVN em: " & vacbrPath
+        EnsureSvn
+        RunCmdHidden SvnCmd("cleanup " & Quote(vacbrPath))
+        RunCmd SvnCmd("update --accept theirs-full " & Quote(vacbrPath))
+      End If
+      If CheckAcbrStructure(vacbrPath) Then Exit Sub
+    End If
+    If Not okSvn And Not okGit And Not CheckAcbrStructure(vacbrPath) Then
+      Fail "Ja existe pasta ACBr, mas nao e SVN/Git valido:" & vbCrLf & "  " & vacbrPath
     End If
     If CheckAcbrStructure(vacbrPath) Then Exit Sub
-    Log "Estrutura do ACBr incompleta aps tentativa " & tentativa & "/" & maxTentativas
-    If FolderExists(PathJoin(vacbrPath, ".svn")) Then RunCmdHidden "svn cleanup " & Quote(vacbrPath)
+  End If
+
+  ' Preferir Git (MirrorProjetoACBr); SVN do SourceForge costuma falhar
+  maxTentativas = 2
+  For tentativa = 1 To maxTentativas
+    If Not FolderExists(PathJoin(vacbrPath, ".svn")) And Not FolderExists(PathJoin(vacbrPath, ".git")) Then
+      Log "ACBr nao encontrado. Clonando mirror Git MirrorProjetoACBr (" & tentativa & "/" & maxTentativas & ")..."
+      EnsureGit
+      If FolderExists(vacbrPath) Then
+        On Error Resume Next
+        gFSO.DeleteFolder vacbrPath, True
+        On Error GoTo 0
+      End If
+      rc = RunCmd("git clone --depth 1 --single-branch " & Quote(ACBR_GIT_URL) & " " & Quote(vacbrPath))
+      If FolderExists(PathJoin(vacbrPath, ".git")) Then
+        RunCmdHidden "git -C " & Quote(vacbrPath) & " config core.longpaths true"
+      End If
+      If CheckAcbrStructure(vacbrPath) Then
+        Log "ACBr obtido via Git: " & ACBR_GIT_URL
+        Exit Sub
+      End If
+
+      Log "Git mirror incompleto/falhou. Tentando SVN (SlikSvn) como fallback..."
+      If FolderExists(vacbrPath) Then
+        On Error Resume Next
+        gFSO.DeleteFolder vacbrPath, True
+        On Error GoTo 0
+      End If
+      EnsureSvn
+      rc = RunCmd(SvnCmd("checkout " & Quote(ACBR_SVN_URL) & " " & Quote(vacbrPath)))
+      If rc <> 0 Then
+        Log "Checkout HTTPS falhou; tentando svn://"
+        rc = RunCmd(SvnCmd("checkout " & Quote(ACBR_SVN_URL_ALT) & " " & Quote(vacbrPath)))
+      End If
+    ElseIf FolderExists(PathJoin(vacbrPath, ".git")) Then
+      Log "Atualizando ACBr via Git em: " & vacbrPath
+      RunCmd "git -C " & Quote(vacbrPath) & " pull --ff-only"
+    Else
+      Log "Atualizando ACBr via SVN em: " & vacbrPath
+      EnsureSvn
+      RunCmdHidden SvnCmd("cleanup " & Quote(vacbrPath))
+      RunCmd SvnCmd("update --accept theirs-full " & Quote(vacbrPath))
+    End If
+    If CheckAcbrStructure(vacbrPath) Then Exit Sub
+    Log "Estrutura do ACBr incompleta apos tentativa " & tentativa & "/" & maxTentativas
   Next
 
   If Not CheckAcbrStructure(vacbrPath) Then
-    Fail "Estrutura do ACBr invlida. Esperado: " & PathJoin(vacbrPath, "Pacotes\Lazarus\ACBrComum\ACBrComum.lpk")
+    Fail "Estrutura do ACBr invalida. Esperado: " & PathJoin(vacbrPath, "Pacotes\Lazarus\ACBrComum\ACBrComum.lpk")
   End If
 End Sub
 
@@ -294,25 +343,25 @@ End Function
 Sub PrecheckAcbrDependencies()
   Dim pacote, missingCount
   missingCount = 0
-  Log "Verificando dependncias antes de baixar/atualizar o ACBr..."
+  Log "Verificando dependencias antes de baixar/atualizar o ACBr..."
   If Not ConfigureLazarusPackageFiles() Then
-    If Not AskYesNo("Deseja continuar mesmo assim e baixar/atualizar o ACBr", False) Then
-      Fail "Instalao cancelada antes do download/update do ACBr."
+    If Not AskYesNo("Deseja continuar mesmo assim e baixar/atualizar o ACBr?", gAutoMode) Then
+      Fail "Instalacao cancelada antes do download/update do ACBr."
     End If
     Exit Sub
   End If
   For Each pacote In packagesDeps
     If Not CheckInstalled(pacote) Then
       missingCount = missingCount + 1
-      Log "Aviso: pacote no encontrado previamente no Lazarus: " & pacote
+      Log "Aviso: pacote nao encontrado previamente no Lazarus: " & pacote
     End If
   Next
   If missingCount > 0 Then
     Log "Conferncia em:"
     Log "  " & arquivoStaticpackages
     Log "  " & arquivoPackagefiles
-    If Not AskYesNo("Deseja continuar mesmo assim e baixar/atualizar o ACBr", False) Then
-      Fail "Instalao cancelada antes do download/update do ACBr."
+    If Not AskYesNo("Deseja continuar mesmo assim e baixar/atualizar o ACBr?", gAutoMode) Then
+      Fail "Instalacao cancelada antes do download/update do ACBr."
     End If
   Else
     Log "Dependncias base encontradas antes do download/update do ACBr."
@@ -331,8 +380,10 @@ End Function
 
 ' ===================== fluxo principal =====================
 
-EnsureSvn
-ResolveLazarus GetArgOrEmpty(0)
+If Not CommandExists("svn.exe") And Not CommandExists("svn") And Not CommandExists("git.exe") And Not CommandExists("git") Then
+  Fail "Precisa de 'svn' (oficial) ou 'git' (espelho frones/ACBr) no PATH."
+End If
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp True
 
@@ -346,7 +397,7 @@ tsStart = FileTimestamp(gLazBin)
 
 Log ""
 Log "---------------  COMERCIO  ---------------"
-If AskYesNo("Incluir componentes de comrcio", True) Then
+If AskYesNo("Incluir componentes de comercio", True) Then
   Log "Adicionado: Comercio"
   lpkFiles = ArrayAppend(lpkFiles, lpkComercio)
 End If
@@ -364,55 +415,80 @@ If AskYesNo("Incluir componentes fiscais", True) Then
 End If
 
 Log "------------  FORTES REPORT  -------------"
-frce_sn = AskYesNo("Incluir formulrios/impressos FortesReport CE", True)
+frce_sn = AskYesNo("Incluir formularios/impressos FortesReport CE", True)
 If frce_sn Then
   Log "Suporte Fortes-CE requerido"
   packagesDeps = ArrayAppend(packagesDeps, Array("frce"))
 End If
 
 Log "---------------  LAZREPORT  --------------"
-lazreport_sn = AskYesNo("Incluir formulrios/impressos LazReport", True)
+lazreport_sn = AskYesNo("Incluir formularios/impressos LazReport", True)
 If lazreport_sn Then
   Log "Suporte LazReport requerido"
   packagesDeps = ArrayAppend(packagesDeps, Array("lazfpreportdesign"))
 End If
 
 Log "-----------------  FPDF  -----------------"
-fpdf_sn = AskYesNo("Incluir formulrios/impressos FPDF", True)
+fpdf_sn = AskYesNo("Incluir formularios/impressos FPDF", True)
 
 Log "-----------  MATRICIAL ESC-POS  ----------"
-escpos_sn = AskYesNo("Incluir suporte EscPos (matricial)", True)
+escpos_sn = AskYesNo("Incluir suporte EscPos (matricial)?", True)
 
 AskWidgetset True
 
 ' No Windows, windres j vem com o FPC  no precisa mingw-w64
-Log "Nota Windows: windres costuma j estar disponvel com o FPC; etapa mingw-w64 do Linux foi omitida."
+Log "Nota Windows: windres costuma j estar disponivel com o FPC; etapa mingw-w64 do Linux foi omitida."
 
 Log "Iniciando instalao..."
-Log "Verificando se todos os pacotes .lpk existem..."
+Log "Verificando pacotes .lpk..."
 
-Dim ultimos(), uCount
+Dim ultimos(), uCount, kept(), keptCount, missingCount
 uCount = 0
+keptCount = 0
+missingCount = 0
 ReDim ultimos(UBound(lpkFiles))
+ReDim kept(UBound(lpkFiles))
 
 For i = 0 To UBound(lpkFiles)
   fullPath = AcbrPackagePath(lpkFiles(i))
   If FileExists(fullPath) Then
+    kept(keptCount) = lpkFiles(i)
+    keptCount = keptCount + 1
     If IsReportPackage(fullPath) Then
       ultimos(uCount) = fullPath
       uCount = uCount + 1
     End If
   Else
-    Fail "Pacote no encontrado: " & fullPath
+    missingCount = missingCount + 1
+    Log "Aviso: pacote ausente (ignorado): " & fullPath
   End If
 Next
+If keptCount = 0 Then Fail "Nenhum pacote .lpk do ACBr foi encontrado."
+ReDim Preserve kept(keptCount - 1)
+lpkFiles = kept
 If uCount > 0 Then
   ReDim Preserve ultimos(uCount - 1)
 Else
   ReDim ultimos(-1)
 End If
-Log "Todos os pacotes .lpk foram encontrados com sucesso."
+Log "Pacotes prontos: " & keptCount & " (ausentes ignorados: " & missingCount & ")"
 
+' Filtra runtime ausentes
+Dim rtKept(), rtCount
+rtCount = 0
+ReDim rtKept(UBound(runtimePackages))
+For i = 0 To UBound(runtimePackages)
+  fullPath = AcbrPackagePath(runtimePackages(i))
+  If FileExists(fullPath) Then
+    rtKept(rtCount) = runtimePackages(i)
+    rtCount = rtCount + 1
+  Else
+    Log "Aviso: runtime ausente (ignorado): " & fullPath
+  End If
+Next
+If rtCount = 0 Then Fail "Nenhum pacote runtime do ACBr foi encontrado."
+ReDim Preserve rtKept(rtCount - 1)
+runtimePackages = rtKept
 Log "Compilando pacotes de runtime..."
 For i = 0 To UBound(runtimePackages)
   fullPath = AcbrPackagePath(runtimePackages(i))
@@ -422,7 +498,7 @@ For i = 0 To UBound(runtimePackages)
 Next
 Log "Pacotes de runtime compilados com sucesso."
 
-Log "Compilando pacotes (exceto relatrios)..."
+Log "Compilando pacotes (exceto relatorios)..."
 For i = 0 To UBound(lpkFiles)
   fullPath = AcbrPackagePath(lpkFiles(i))
   If Not IsReportPackage(fullPath) Then
@@ -433,7 +509,7 @@ For i = 0 To UBound(lpkFiles)
 Next
 Log "Pacotes compilados com sucesso."
 
-Log "Instalando pacotes (exceto runtime/relatrios)..."
+Log "Instalando pacotes (exceto runtime/relatorios)..."
 For i = 0 To UBound(lpkFiles)
   fullPath = AcbrPackagePath(lpkFiles(i))
   If IsRuntimePackage(lpkFiles(i)) Then
@@ -448,7 +524,7 @@ For i = 0 To UBound(lpkFiles)
 Next
 Log "Pacotes instalados com sucesso."
 
-Log "Instalando pacotes finais (relatrios)..."
+Log "Instalando pacotes finais (relatorios)..."
 If uCount > 0 Then
   For i = 0 To UBound(ultimos)
     fullPath = ultimos(i)
@@ -463,10 +539,10 @@ If uCount > 0 Then
 End If
 
 Log "Recompilando o Lazarus IDE..."
-rc = RunLazBuild("--build-ide= --build-mode=""Normal IDE""")
+rc = RunLazBuild("--build-ide=")
 If rc <> 0 Then Fail "Erro na recompilao da IDE."
 AssertIdeRebuilt tsStart
 
 Log "=============================================="
-Log "Concludo. Abra o Lazarus e confira os pacotes ACBr na paleta."
+Log "Concluido. Abra o Lazarus e confira os pacotes ACBr na paleta."
 Log "=============================================="

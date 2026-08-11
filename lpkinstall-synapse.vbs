@@ -7,7 +7,7 @@ Sub Include(relativeFile)
   Set fso = CreateObject("Scripting.FileSystemObject")
   path = fso.BuildPath(fso.GetParentFolderName(WScript.ScriptFullName), relativeFile)
   If Not fso.FileExists(path) Then
-    WScript.Echo "Arquivo no encontrado: " & path
+    WScript.Echo "Arquivo nao encontrado: " & path
     WScript.Quit 1
   End If
     Set stream = fso.OpenTextFile(path, 1)
@@ -22,7 +22,7 @@ InitCommon
 
 Const SYNAPSE_GIT_URL = "https://github.com/geby/synapse.git"
 
-ResolveLazarus GetArgOrEmpty(0)
+ResolveLazarus GetLazarusArg()
 CheckLazarusClosed
 SetupPcp False
 AskWidgetset True
@@ -70,4 +70,4 @@ Log "=============================================="
 
 rc = RunLazBuild(Quote(synapseLpk))
 If rc <> 0 Then Fail "Erro ao compilar Synapse."
-Log "Concludo. Pacote runtime Synapse compilado com sucesso."
+Log "Concluido. Pacote runtime Synapse compilado com sucesso."
