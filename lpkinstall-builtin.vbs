@@ -26,42 +26,24 @@ SetupPcp False
 EnsureFpc
 AskWidgetset True
 
-Dim packages, n, i, fullLpk, rc, ts, baseList
+Dim packages, i, fullLpk, rc, ts
 
-baseList = Array( _
+packages = Array( _
   "exampleswindow\exampleprojects.lpk", _
   "lazreport\source\lazreport.lpk", _
   "fpreport\design\lazfpreportdesign.lpk", _
   "images\imagesforlazarus.lpk", _
   "dbexport\lazdbexport.lpk", _
   "multithreadprocs\multithreadprocslaz.lpk", _
-  "onlinepackagemanager\onlinepackagemanager.lpk" _
+  "onlinepackagemanager\onlinepackagemanager.lpk", _
+  "memds\memdslaz.lpk", _
+  "datetimectrls\datetimectrls.lpk", _
+  "datetimectrls\design\datetimectrlsdsgn.lpk", _
+  "iconfinder\packages\runtime\iconfinder_pkg.lpk", _
+  "iconfinder\packages\designtime\iconfinder_dsgn_pkg.lpk", _
+  "todolist\todolistlaz.lpk", _
+  "datadict\lazdatadict.lpk" _
 )
-
-Log ""
-Log "---------- PACOTES BASICOS (sempre) ---------"
-For i = 0 To UBound(baseList)
-  Log "  - " & baseList(i)
-  Log "      " & PathJoin(gLazarusComponents, baseList(i))
-Next
-
-n = 0
-ReDim packages(20)
-For i = 0 To UBound(baseList)
-  packages(n) = baseList(i)
-  n = n + 1
-Next
-
-Log ""
-Log "---------- OPCOES DE DOCKING ---------"
-If AskYesNo("Deseja ativar o docking na IDE", False) Then
-  packages(n) = "anchordocking\anchordocking.lpk" : n = n + 1
-  packages(n) = "anchordocking\design\anchordockingdsgn.lpk" : n = n + 1
-End If
-If AskYesNo("Deseja ativar o docking de formulario na IDE", False) Then
-  packages(n) = "dockedformeditor\dockedformeditor.lpk" : n = n + 1
-End If
-ReDim Preserve packages(n - 1)
 
 Log ""
 Log "---------- PACOTES QUE SERAO INSTALADOS ---------"

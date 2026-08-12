@@ -450,7 +450,7 @@ Log "-----------------  FPDF  -----------------"
 fpdf_sn = AskYesNo("Incluir formularios/impressos FPDF", True)
 
 Log "-----------  MATRICIAL ESC-POS  ----------"
-escpos_sn = AskYesNo("Incluir suporte EscPos (matricial)?", True)
+escpos_sn = AskYesNo("Incluir suporte EscPos (matricial)?", False)
 
 AskWidgetset True
 

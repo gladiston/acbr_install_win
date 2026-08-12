@@ -24,12 +24,13 @@ Eles ajudam a:
 
 | Script | Função |
 |--------|--------|
-| `lpkinstall-builtin.vbs` | Pacotes nativos (LazReport, FPReport, OPM, docking opcional) |
+| `lpkinstall-builtin.vbs` | Pacotes nativos (LazReport, FPReport, OPM, memdslaz, datetimectrlsdsgn, iconfinder, todolistlaz, lazdatadict) |
+| `lpkinstall-docking.vbs` | Docking da IDE (AnchorDocking + DockedFormEditor) |
 | `lpkinstall-zeos.vbs` | ZeosLib (Git) |
 | `lpkinstall-frce.vbs` | FortesReport-CE (Git) |
 | `lpkinstall-stax.vbs` | fpStax (OPM `FpStax.zip`) |
 | `lpkinstall-powerpdf.vbs` | PowerPDF (OPM `PowerPDF.zip`) |
-| `lpkinstall-curadoria.vbs` | Curadoria do editor (14 pacotes OPM) |
+| `lpkinstall-curadoria.vbs` | Curadoria do editor (OPM incl. HtmlViewer + nativos `memdslaz` / `datetimectrlsdsgn`; instala todos os `.lpk` runtime/design) |
 | `lpkinstall-acbr.vbs` | ACBr (SVN; fallback Git mirror; inclui Synapse `synalist`) |
 
 Funções compartilhadas ficam em `lpkinstall-common.vbs`.
@@ -53,7 +54,7 @@ Funções compartilhadas ficam em `lpkinstall-common.vbs`.
 | Synapse | Embutido no ACBr (`synalist`) | — |
 | PowerPDF | OPM `PowerPDF.zip` | — |
 | Stax | OPM `FpStax.zip` | — |
-| Curadoria do editor | OPM (14 pacotes) | — |
+| Curadoria do editor | OPM (14 pacotes, incl. HtmlViewer) + nativos Lazarus (`memdslaz`, `datetimectrls`/`datetimectrlsdsgn`) | — |
 
 ## Detecção do Lazarus
 
@@ -96,13 +97,14 @@ cscript //nologo install.vbs
 Menu:
 
 1. Pacotes basicos
-2. Zeos
-3. Fortes CE
-4. Stax
-5. PowerPDF
-6. ACBr (inclui Synapse embutido)
-7. Curadoria do editor (OPM)
-8. Instalar tudo (nessa ordem)
+2. Docking
+3. Zeos
+4. Fortes CE
+5. Stax
+6. PowerPDF
+7. ACBr (inclui Synapse embutido)
+8. Curadoria do editor (OPM)
+9. Instalar tudo (nessa ordem)
 X. Sair
 
 A instalacao completa inclui a curadoria e segue a ordem de dependencias antes do ACBr.

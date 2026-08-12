@@ -72,8 +72,21 @@ End Sub
 
 Sub ExitScript(code)
   Log ""
-  Log "Fechando em 5 segundos..."
-  WScript.Sleep 5000
+  If code = 0 Then
+    Log "Fechando em 5 segundos..."
+    WScript.Sleep 5000
+  Else
+    ' Em erro, nao fecha sozinho: o usuario precisa ler a mensagem.
+    If gAutoMode Then
+      Log "Erro (modo /auto). Fechando em 15 segundos..."
+      WScript.Sleep 15000
+    Else
+      Log "Ocorreu um erro. Pressione ENTER para fechar esta janela..."
+      On Error Resume Next
+      WScript.StdIn.ReadLine
+      On Error GoTo 0
+    End If
+  End If
   WScript.Quit code
 End Sub
 
@@ -285,7 +298,9 @@ Sub SetupPcp(optionalAsk)
   If optionalAsk And Not gAutoMode Then
     Log "-------  DIRETORIO DE CONFIGURACAO (--pcp)  -------"
     Log "Sugestao: " & suggested
-    usePcp = AskYesNo("Voce usa --pcp para carregar o Lazarus?", True)
+    ' fpcupdeluxe usa --pcp; Lazarus "classico" costuma usar %LOCALAPPDATA%\lazarus
+    usePcp = AskYesNo("Voce usa --pcp para carregar o Lazarus?", _
+      (InStr(1, LCase(gLazarusDir), "fpcupdeluxe", 1) > 0))
     If usePcp Then
       resp = Ask("Informe o caminho do PCP (ENTER = sugestao): ", suggested)
       If Trim(resp) = "" Then resp = suggested
@@ -298,7 +313,7 @@ Sub SetupPcp(optionalAsk)
       Log "Usando PCP padrao do Windows: " & gPcpDir
     End If
   Else
-    If FolderExists(suggested) And InStr(1, LCase(suggested), "fpcupdeluxe", 1) > 0 Then
+    If InStr(1, LCase(gLazarusDir), "fpcupdeluxe", 1) > 0 And FolderExists(suggested) Then
       gPcpDir = suggested
       gPcpArg = "--pcp=" & Quote(gPcpDir)
     Else
@@ -817,6 +832,184 @@ Function FindFileRecursive(rootDir, fileName)
       Exit Function
     End If
   Next
+End Function
+
+Sub CollectLpkFilesInto(rootDir, ByRef arr, ByRef count)
+  Dim folder, f, subf
+  If Not FolderExists(rootDir) Then Exit Sub
+  Set folder = gFSO.GetFolder(rootDir)
+  For Each f In folder.Files
+    If LCase(gFSO.GetExtensionName(f.Name)) = "lpk" Then
+      If count > UBound(arr) Then ReDim Preserve arr(count + 32)
+      arr(count) = f.Path
+      count = count + 1
+    End If
+  Next
+  For Each subf In folder.SubFolders
+    ' Ignora pastas tipicas de build/artefato
+    If LCase(subf.Name) <> "lib" And LCase(subf.Name) <> "units" And Left(LCase(subf.Name), 1) <> "." Then
+      CollectLpkFilesInto subf.Path, arr, count
+    End If
+  Next
+End Sub
+
+' Retorna array (possivelmente vazio) com caminhos absolutos de todos os .lpk sob rootDir.
+Function CollectLpkFiles(rootDir)
+  Dim arr(), n
+  n = 0
+  ReDim arr(31)
+  CollectLpkFilesInto rootDir, arr, n
+  If n = 0 Then
+    CollectLpkFiles = Array()
+  Else
+    ReDim Preserve arr(n - 1)
+    CollectLpkFiles = arr
+  End If
+End Function
+
+Function IsDesignLpk(lpkPath)
+  Dim n, p
+  n = LCase(gFSO.GetFileName(lpkPath))
+  p = LCase(lpkPath)
+  If InStr(n, "design") > 0 Then IsDesignLpk = True: Exit Function
+  If InStr(n, "dsgn") > 0 Then IsDesignLpk = True: Exit Function
+  If InStr(n, "_des.") > 0 Then IsDesignLpk = True: Exit Function
+  If InStr(p, "\ide\") > 0 Or InStr(p, "/ide/") > 0 Then IsDesignLpk = True: Exit Function
+  IsDesignLpk = False
+End Function
+
+' Ordena: runtime primeiro, design por ultimo (estavel dentro de cada grupo).
+Function SortLpksRuntimeFirst(lpkArr)
+  Dim i, runtime(), design(), rn, dn, out(), o
+  If Not IsArray(lpkArr) Then
+    SortLpksRuntimeFirst = Array()
+    Exit Function
+  End If
+  If UBound(lpkArr) < 0 Then
+    SortLpksRuntimeFirst = Array()
+    Exit Function
+  End If
+  rn = 0
+  dn = 0
+  ReDim runtime(UBound(lpkArr))
+  ReDim design(UBound(lpkArr))
+  For i = 0 To UBound(lpkArr)
+    If IsDesignLpk(lpkArr(i)) Then
+      design(dn) = lpkArr(i)
+      dn = dn + 1
+    Else
+      runtime(rn) = lpkArr(i)
+      rn = rn + 1
+    End If
+  Next
+  o = 0
+  ReDim out(UBound(lpkArr))
+  For i = 0 To rn - 1
+    out(o) = runtime(i)
+    o = o + 1
+  Next
+  For i = 0 To dn - 1
+    out(o) = design(i)
+    o = o + 1
+  Next
+  SortLpksRuntimeFirst = out
+End Function
+
+' Combina ordem preferencial (relativa a destDir) com todos os .lpk descobertos na pasta.
+Function ResolveLpksToInstall(destDir, preferredRelCsv)
+  Dim discovered, preferred, i, rel, absPath, seen, out(), n, name
+  discovered = CollectLpkFiles(destDir)
+  n = 0
+  ReDim out(63)
+  Set seen = CreateObject("Scripting.Dictionary")
+  seen.CompareMode = 1
+
+  If Trim(preferredRelCsv) <> "" Then
+    preferred = Split(preferredRelCsv, ";")
+    For i = 0 To UBound(preferred)
+      rel = Replace(Trim(preferred(i)), "/", "\")
+      If rel <> "" Then
+        absPath = PathJoin(destDir, rel)
+        If Not FileExists(absPath) Then
+          ' Fallback: achar pelo nome do arquivo em qualquer subpasta
+          name = rel
+          If InStr(name, "\") > 0 Then name = Mid(name, InStrRev(name, "\") + 1)
+          absPath = FindFileRecursive(destDir, name)
+        End If
+        If absPath <> "" And FileExists(absPath) Then
+          If Not seen.Exists(LCase(absPath)) Then
+            seen.Add LCase(absPath), True
+            If n > UBound(out) Then ReDim Preserve out(n + 32)
+            out(n) = absPath
+            n = n + 1
+          End If
+        End If
+      End If
+    Next
+  End If
+
+  If IsArray(discovered) Then
+    If UBound(discovered) >= 0 Then
+      discovered = SortLpksRuntimeFirst(discovered)
+      For i = 0 To UBound(discovered)
+        If Not seen.Exists(LCase(discovered(i))) Then
+          seen.Add LCase(discovered(i)), True
+          If n > UBound(out) Then ReDim Preserve out(n + 32)
+          out(n) = discovered(i)
+          n = n + 1
+        End If
+      Next
+    End If
+  End If
+
+  If n = 0 Then
+    ResolveLpksToInstall = Array()
+  Else
+    ReDim Preserve out(n - 1)
+    ResolveLpksToInstall = out
+  End If
+End Function
+
+' Instala um .lpk: design via --add-package; runtime-only via compile + --add-package-link.
+' Retorna: 1=ok, 0=falha, 2=aviso (compilou/registrou parcialmente)
+Function InstallLpkFile(lpkPath)
+  Dim rc
+  InstallLpkFile = 0
+  If Not FileExists(lpkPath) Then
+    Log "Aviso: lpk ausente: " & lpkPath
+    Exit Function
+  End If
+
+  Log "Instalando: " & lpkPath
+  rc = RunLazBuild("--add-package " & Quote(lpkPath))
+  If rc = 0 Then
+    InstallLpkFile = 1
+    Exit Function
+  End If
+
+  Log "Aviso: --add-package falhou (rc=" & rc & "); compilando..."
+  rc = RunLazBuild(Quote(lpkPath))
+  If rc <> 0 Then
+    Log "ERRO: falha ao compilar: " & lpkPath
+    Exit Function
+  End If
+
+  ' Apos compilar, tenta de novo como pacote de design/IDE
+  rc = RunLazBuild("--add-package " & Quote(lpkPath))
+  If rc = 0 Then
+    InstallLpkFile = 1
+    Exit Function
+  End If
+
+  ' Runtime-only tipicamente nao aceita --add-package
+  Log "Tentando --add-package-link (pacote runtime)..."
+  rc = RunLazBuild("--add-package-link " & Quote(lpkPath))
+  If rc = 0 Then
+    InstallLpkFile = 1
+  Else
+    Log "Aviso: compilou, mas nao registrou: " & lpkPath
+    InstallLpkFile = 2
+  End If
 End Function
 
 Function PackageRootFromFoundLpk(foundLpkAbs, relativeLpk)

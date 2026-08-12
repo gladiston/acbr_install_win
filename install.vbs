@@ -35,6 +35,7 @@ Sub RunInstaller(scriptName)
   rc = gShell.Run("cscript.exe //nologo " & Quote(path), 1, True)
   If rc <> 0 Then
     Log "Aviso: " & scriptName & " terminou com codigo " & rc
+    Log "A janela do instalador permanece aberta em caso de erro para voce ler a mensagem."
   End If
 End Sub
 
@@ -55,26 +56,28 @@ Do
   Log "Menu de instalacao de pacotes do Lazarus (Windows)"
   Log "=============================================="
   Log "1. Instalar os pacotes basicos"
-  Log "2. Instalar o Zeos (banco de dados)"
-  Log "3. Instalar o Fortes Community Edition (relatorios)"
-  Log "4. Instalar o Stax"
-  Log "5. Instalar o PowerPDF"
-  Log "6. Instalar o ACBr (inclui Synapse embutido; depende das demais opcoes acima)"
-  Log "7. Instalar curadoria do editor"
-  Log "8. Instalar tudo"
+  Log "2. Instalar Docking"
+  Log "3. Instalar o Zeos (banco de dados)"
+  Log "4. Instalar o Fortes Community Edition (relatorios)"
+  Log "5. Instalar o Stax"
+  Log "6. Instalar o PowerPDF"
+  Log "7. Instalar o ACBr (inclui Synapse embutido; depende das demais opcoes acima)"
+  Log "8. Instalar curadoria do editor"
+  Log "9. Instalar tudo"
   Log "X. Sair"
   Log "=============================================="
   opcao = Ask("Escolha uma opcao: ", "")
 
   Select Case LCase(opcao)
     Case "1": RunInstaller "lpkinstall-builtin.vbs"
-    Case "2": RunInstaller "lpkinstall-zeos.vbs"
-    Case "3": RunInstaller "lpkinstall-frce.vbs"
-    Case "4": RunInstaller "lpkinstall-stax.vbs"
-    Case "5": RunInstaller "lpkinstall-powerpdf.vbs"
-    Case "6": RunInstaller "lpkinstall-acbr.vbs"
-    Case "7": RunInstaller "lpkinstall-curadoria.vbs"
-    Case "8": InstallAll
+    Case "2": RunInstaller "lpkinstall-docking.vbs"
+    Case "3": RunInstaller "lpkinstall-zeos.vbs"
+    Case "4": RunInstaller "lpkinstall-frce.vbs"
+    Case "5": RunInstaller "lpkinstall-stax.vbs"
+    Case "6": RunInstaller "lpkinstall-powerpdf.vbs"
+    Case "7": RunInstaller "lpkinstall-acbr.vbs"
+    Case "8": RunInstaller "lpkinstall-curadoria.vbs"
+    Case "9": InstallAll
     Case "x"
       Log "Saindo."
       ExitScript 0
