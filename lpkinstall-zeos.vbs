@@ -53,15 +53,13 @@ Function SelectZeosBranch()
     Case "2", "origin/8.0.0-stable"
       SelectZeosBranch = "origin/8.0.0-stable"
     Case "3", "outra"
-      If Not FolderExists(PathJoin(zeosDir, ".git")) Then
-        Log "Clonando Zeos para listar branches..."
-        rc = RunCmd("git clone " & Quote(ZEOS_REPO_URL) & " " & Quote(zeosDir))
-        If rc <> 0 Then Fail "Falha no git clone do Zeos."
-      End If
-      RunCmd "git -C " & Quote(zeosDir) & " fetch --all --prune"
-      RunCmd "git -C " & Quote(zeosDir) & " branch -r"
+      Log "Branches remotas disponiveis (sem clonar):"
+      RunCmd "git ls-remote --heads " & Quote(ZEOS_REPO_URL)
       custom = Ask("Digite a branch remota (ex.: origin/8.0-patches): ", "")
       If custom = "" Then Fail "Branch do Zeos nao informada."
+      If Left(LCase(custom), 7) <> "origin/" And InStr(custom, "/") = 0 Then
+        custom = "origin/" & custom
+      End If
       SelectZeosBranch = custom
     Case "4", "origin/head"
       SelectZeosBranch = "origin/HEAD"
@@ -162,13 +160,28 @@ Sub PatchZeosFpcTFormatSettings()
 End Sub
 
 zeosBranch = SelectZeosBranch()
+AskWidgetset True
+EnsureFpc
+
+Log ""
+Log "=============================================="
+Log "Resumo Zeos (perguntas concluidas)"
+Log "Lazarus : " & gLazarusDir
+Log "Fonte   : " & ZEOS_REPO_URL
+Log "Branch  : " & zeosBranch
+Log "Widget  : " & Replace(gWidgetsetArg, "--widgetset=", "")
+Log "Destino : " & zeosDir
+Log "=============================================="
+If Not AskYesNo("Confirmar e iniciar download/instalacao (sem mais perguntas)", True) Then
+  Log "Instalacao do Zeos cancelada."
+  ExitScript 0
+End If
+
 EnsureZeosFromGit
 
 PatchZeosFpcSizeT
 PatchZeosFpcTFormatSettings
 CleanComponentBuildArtifacts "Zeos", gLazarusComponents, zeosDir, Array("packages\lazarus\lib")
-AskWidgetset True
-EnsureFpc
 
 zeosLazDir = PathJoin(zeosDir, "packages\lazarus")
 If Not FileExists(PathJoin(zeosLazDir, "zcomponent.lpk")) Then
@@ -180,10 +193,7 @@ runtimePkgs = Array("zcore.lpk", "zplain.lpk", "zparsesql.lpk", "zdbc.lpk", "zco
 designPkgs = Array("zcomponentdesign.lpk")
 
 Log "=============================================="
-Log "Zeos no Lazarus"
-Log "Lazarus : " & gLazarusDir
-Log "Fonte   : " & ZEOS_REPO_URL
-Log "Branch  : " & zeosBranch
+Log "Instalando Zeos no Lazarus"
 Log "Zeos    : " & zeosLazDir
 Log "=============================================="
 

@@ -285,10 +285,41 @@ Function DefaultPcpCandidates()
   DefaultPcpCandidates = list
 End Function
 
+' True se AnchorDockingDsgn e DockedFormEditor estao no IDE (staticpackages / packagefiles).
+Function DockingAskPackagesInstalled()
+  Dim content, f
+  content = ""
+  If gPcpDir = "" Then
+    DockingAskPackagesInstalled = False
+    Exit Function
+  End If
+  f = PathJoin(gPcpDir, "staticpackages.inc")
+  If FileExists(f) Then content = content & LCase(gFSO.OpenTextFile(f, 1).ReadAll)
+  f = PathJoin(gPcpDir, "packagefiles.xml")
+  If FileExists(f) Then content = content & LCase(gFSO.OpenTextFile(f, 1).ReadAll)
+  DockingAskPackagesInstalled = (InStr(content, "anchordockingdsgn") > 0) And _
+                                 (InStr(content, "dockedformeditor") > 0)
+End Function
+
 Sub SetupPcp(optionalAsk)
-  Dim candidates, suggested, resp, usePcp, parentCfg
+  Dim candidates, suggested, resp, usePcp, parentCfg, envPcp, envUse
   candidates = DefaultPcpCandidates()
   suggested = candidates(0)
+
+  ' Chamada encadeada (ex.: redockask -> docking) pode fixar o PCP via ambiente.
+  envPcp = Trim(gShell.ExpandEnvironmentStrings("%ACBR_PCP%"))
+  If envPcp <> "" And envPcp <> "%ACBR_PCP%" Then
+    gPcpDir = TrimSlash(envPcp)
+    envUse = LCase(Trim(gShell.ExpandEnvironmentStrings("%ACBR_USE_PCP%")))
+    If envUse = "1" Or envUse = "s" Or envUse = "y" Or envUse = "true" Then
+      gPcpArg = "--pcp=" & Quote(gPcpDir)
+      Log "Usando PCP (ACBR_PCP/--pcp): " & gPcpDir
+    Else
+      gPcpArg = ""
+      Log "Usando PCP (ACBR_PCP, sem --pcp): " & gPcpDir
+    End If
+    Exit Sub
+  End If
 
   If InStr(1, LCase(gLazarusDir), "fpcupdeluxe", 1) > 0 Then
     parentCfg = PathJoin(gFSO.GetParentFolderName(gLazarusDir), "config_lazarus")

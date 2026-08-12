@@ -24,8 +24,10 @@ Eles ajudam a:
 
 | Script | Função |
 |--------|--------|
-| `lpkinstall-builtin.vbs` | Pacotes nativos (LazReport, FPReport, OPM, memdslaz, datetimectrlsdsgn, iconfinder, todolistlaz, lazdatadict) |
-| `lpkinstall-docking.vbs` | Docking da IDE (AnchorDocking + DockedFormEditor) |
+| `lpkinstall-builtin.vbs` | Pacotes nativos (LazReport, FPReport, OPM, memdslaz, datetimectrlsdsgn, iconfinder, todolistlaz, lazdatadict) + docking (AnchorDocking + DockedFormEditor) |
+| `lpkinstall-docking.vbs` | Docking da IDE (AnchorDocking + DockedFormEditor); útil se quiser só o docking sem os demais básicos |
+| `lpkinstall-redockask.vbs` | Zera flags do PCP para o Lazarus perguntar de novo sobre docking no próximo start |
+| `download-lazideexportsettings.vbs` | Baixa o utilitário [lazIdeExportSettings](https://github.com/DomingoGP/lazIdeExportSettings) em Documentos; instalação/compilação opcional + atalho na Área de Trabalho |
 | `lpkinstall-zeos.vbs` | ZeosLib (Git) |
 | `lpkinstall-frce.vbs` | FortesReport-CE (Git) |
 | `lpkinstall-stax.vbs` | fpStax (OPM `FpStax.zip`) |
@@ -97,14 +99,17 @@ cscript //nologo install.vbs
 Menu:
 
 1. Pacotes basicos
-2. Docking
-3. Zeos
-4. Fortes CE
-5. Stax
-6. PowerPDF
-7. ACBr (inclui Synapse embutido)
-8. Curadoria do editor (OPM)
-9. Instalar tudo (nessa ordem)
+2. Zeos
+3. Fortes CE
+4. Stax
+5. PowerPDF
+6. ACBr (inclui Synapse embutido)
+7. Curadoria do editor (OPM)
+8. Instalar tudo (nessa ordem)
+
+9. Docking
+A. Reperguntar docking no próximo start do Lazarus
+B. Download do lazIdeExportSettings
 X. Sair
 
 A instalacao completa inclui a curadoria e segue a ordem de dependencias antes do ACBr.

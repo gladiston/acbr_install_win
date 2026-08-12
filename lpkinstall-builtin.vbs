@@ -26,7 +26,7 @@ SetupPcp False
 EnsureFpc
 AskWidgetset True
 
-Dim packages, i, fullLpk, rc, ts
+Dim packages, i, fullLpk, st, ts
 
 packages = Array( _
   "exampleswindow\exampleprojects.lpk", _
@@ -42,7 +42,10 @@ packages = Array( _
   "iconfinder\packages\runtime\iconfinder_pkg.lpk", _
   "iconfinder\packages\designtime\iconfinder_dsgn_pkg.lpk", _
   "todolist\todolistlaz.lpk", _
-  "datadict\lazdatadict.lpk" _
+  "datadict\lazdatadict.lpk", _
+  "anchordocking\anchordocking.lpk", _
+  "anchordocking\design\anchordockingdsgn.lpk", _
+  "dockedformeditor\dockedformeditor.lpk" _
 )
 
 Log ""
@@ -72,9 +75,10 @@ ts = FileTimestamp(gLazBin)
 For i = 0 To UBound(packages)
   fullLpk = PathJoin(gLazarusComponents, packages(i))
   If FileExists(fullLpk) Then
-    Log "Registrando: " & fullLpk
-    rc = RunLazBuild("--add-package " & Quote(fullLpk))
-    If rc <> 0 Then Fail "Erro ao instalar: " & fullLpk
+    ' Runtime-only (ex.: iconfinder_pkg) nao aceita --add-package; InstallLpkFile
+    ' faz fallback para compile + --add-package-link.
+    st = InstallLpkFile(fullLpk)
+    If st <> 1 Then Fail "Erro ao instalar: " & fullLpk
   Else
     Log "Aviso: pacote nao encontrado: " & packages(i)
   End If
