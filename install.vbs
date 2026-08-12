@@ -61,12 +61,13 @@ Do
   Log "4. Instalar o Stax"
   Log "5. Instalar o PowerPDF"
   Log "6. Instalar o ACBr (inclui Synapse embutido; depende das demais opcoes acima)"
-  Log "7. Instalar curadoria do editor"
+  Log "7. Instalar pacotes selecionados pelo curador"
   Log "8. Instalar tudo"
   Log ""
   Log "9. Instalar Docking"
   Log "A. Reperguntar docking no proximo start do Lazarus"
   Log "B. Download do lazIdeExportSettings"
+  Log "C. Ajustes do curador na IDE"
   Log "X. Sair"
   Log "=============================================="
   opcao = Ask("Escolha uma opcao: ", "")
@@ -83,6 +84,7 @@ Do
     Case "9": RunInstaller "lpkinstall-docking.vbs"
     Case "a": RunInstaller "lpkinstall-redockask.vbs"
     Case "b": RunInstaller "download-lazideexportsettings.vbs"
+    Case "c": RunInstaller "lpkinstall-ideajustes.vbs"
     Case "x"
       Log "Saindo."
       ExitScript 0

@@ -28,6 +28,7 @@ Eles ajudam a:
 | `lpkinstall-docking.vbs` | Docking da IDE (AnchorDocking + DockedFormEditor); útil se quiser só o docking sem os demais básicos |
 | `lpkinstall-redockask.vbs` | Zera flags do PCP para o Lazarus perguntar de novo sobre docking no próximo start |
 | `download-lazideexportsettings.vbs` | Baixa o utilitário [lazIdeExportSettings](https://github.com/DomingoGP/lazIdeExportSettings) em Documentos; instalação/compilação opcional + atalho na Área de Trabalho |
+| `lpkinstall-ideajustes.vbs` | Reaplica o perfil pessoal `ide-ajustes-editor` (fonte, atalhos, Code Tools, Desktops, etc.) no PCP |
 | `lpkinstall-zeos.vbs` | ZeosLib (Git) |
 | `lpkinstall-frce.vbs` | FortesReport-CE (Git) |
 | `lpkinstall-stax.vbs` | fpStax (OPM `FpStax.zip`) |
@@ -104,12 +105,13 @@ Menu:
 4. Stax
 5. PowerPDF
 6. ACBr (inclui Synapse embutido)
-7. Curadoria do editor (OPM)
+7. Instalar pacotes selecionados pelo curador (OPM)
 8. Instalar tudo (nessa ordem)
 
 9. Docking
 A. Reperguntar docking no próximo start do Lazarus
 B. Download do lazIdeExportSettings
+C. Ajustes do curador na IDE
 X. Sair
 
 A instalacao completa inclui a curadoria e segue a ordem de dependencias antes do ACBr.
